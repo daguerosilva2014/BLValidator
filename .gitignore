@@ -1,0 +1,42 @@
+# Variables y credenciales locales
+.env
+.env.*
+!.env.example
+
+# IntelliJ IDEA y otros editores
+.idea/
+*.iml
+.vscode/
+
+# Compilación y pruebas Maven
+target/
+out/
+
+# Dependencias y compilación del frontend
+node_modules/
+dist/
+coverage/
+
+# Archivos temporales y registros
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Configuración e instrucciones de asistentes de IA
+.agents/
+.codex/
+.claude/
+.cursor/
+.windsurf/
+.aider*
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
+.windsurfrules
+.github/copilot-instructions.md
+
+# Documentación y especificaciones locales
+/docs/
+/specs/
