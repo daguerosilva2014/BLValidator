@@ -46,13 +46,24 @@ class ValidationEngineTest {
         assertThat(result.fields()).extracting(FieldEvaluation::name).containsExactly("Nombre");
         assertThat(engine.validate(List.of(new FieldInput(CONSIGNEE, "Sin configurar", null, null))).status())
                 .isEqualTo(ValidationResult.Status.ERROR);
-        assertThat(engine.validate(List.of()).status()).isEqualTo(ValidationResult.Status.ERROR);
+        ValidationResult emptyResult = engine.validate(List.of());
+        assertThat(emptyResult.status()).isEqualTo(ValidationResult.Status.ERROR);
+        assertThat(emptyResult.errorReason()).isEqualTo(ValidationResult.ErrorReason.NO_EVALUABLE_FIELDS);
     }
 
     @Test
     void aFieldMustHaveADocumentSection() {
         assertThatThrownBy(() -> new FieldInput(null, "Nombre", "Empresa", "Empresa"))
                 .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void errorReasonMustAgreeWithTheStatus() {
+        assertThatThrownBy(() -> new ValidationResult(ValidationResult.Status.ERROR, List.of(), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ValidationResult(ValidationResult.Status.VALIDATED, List.of(),
+                ValidationResult.ErrorReason.CARRIER_NOT_FOUND))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

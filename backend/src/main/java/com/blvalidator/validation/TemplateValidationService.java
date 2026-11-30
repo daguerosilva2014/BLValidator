@@ -22,30 +22,42 @@ public class TemplateValidationService {
         this.templateFields = templateFields;
     }
 
-    // Cada campo evaluable debe estar presente; un valor null indica que no se encontró en el BL.
     @Transactional(readOnly = true)
     public ValidationResult validate(UUID clientId, UUID templateId, Map<UUID, String> foundValues) {
+        checkRequest(clientId, templateId, foundValues);
+        List<TemplateField> fields = templateFields.findAllByTemplateIdAndTemplateClientId(templateId, clientId);
+        checkFieldIds(fields, foundValues);
+        List<FieldInput> inputs = createInputs(fields, foundValues);
+        return new ValidationEngine().validate(inputs);
+    }
+
+    private void checkRequest(UUID clientId, UUID templateId, Map<UUID, String> foundValues) {
         if (clientId == null || templateId == null || foundValues == null) {
             throw new IllegalArgumentException("La empresa, la plantilla y los valores leídos son obligatorios");
         }
         if (templates.findByIdAndClientId(templateId, clientId).isEmpty()) {
             throw new IllegalArgumentException("La plantilla no está disponible");
         }
+    }
 
-        List<TemplateField> fields = templateFields.findAllByTemplateIdAndTemplateClientId(templateId, clientId);
+    private void checkFieldIds(List<TemplateField> fields, Map<UUID, String> foundValues) {
         for (UUID fieldId : foundValues.keySet()) {
-            boolean belongsToTemplate = false;
-            for (TemplateField field : fields) {
-                if (field.getId().equals(fieldId)) {
-                    belongsToTemplate = true;
-                    break;
-                }
-            }
-            if (!belongsToTemplate) {
+            if (!belongsToTemplate(fieldId, fields)) {
                 throw new IllegalArgumentException("Los valores leídos no corresponden a la plantilla");
             }
         }
+    }
 
+    private boolean belongsToTemplate(UUID fieldId, List<TemplateField> fields) {
+        for (TemplateField field : fields) {
+            if (field.getId().equals(fieldId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<FieldInput> createInputs(List<TemplateField> fields, Map<UUID, String> foundValues) {
         List<FieldInput> inputs = new ArrayList<>();
         for (TemplateField field : fields) {
             if (field.getExpectedValue() != null && !foundValues.containsKey(field.getId())) {
@@ -54,6 +66,6 @@ public class TemplateValidationService {
             inputs.add(new FieldInput(field.getSection(), field.getName(), field.getExpectedValue(),
                     foundValues.get(field.getId())));
         }
-        return new ValidationEngine().validate(inputs);
+        return inputs;
     }
 }

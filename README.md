@@ -1,6 +1,6 @@
 # BLValidator
 
-Proyecto en etapa inicial para validar Master Bills of Lading. El backend es una base Spring Boot con PostgreSQL y Flyway; el motor de comparación y sus estados tienen una implementación inicial que identifica las secciones Consignee y Description of goods; el procesamiento completo de BL y la interfaz aún no están implementados. Las empresas, plantillas y navieras pueden persistirse desde el código; un servicio interno selecciona la plantilla por el prefijo del BL y la compara con valores ya leídos. Aún no hay endpoints ni lectura real de PDF.
+Proyecto en etapa inicial para validar Master Bills of Lading. El backend es una base Spring Boot con PostgreSQL y Flyway; el motor de comparación y sus estados tienen una implementación inicial que identifica las secciones Consignee y Description of goods; el procesamiento completo de BL y la interfaz aún no están implementados. Las empresas, plantillas y navieras pueden persistirse desde el código; un servicio interno selecciona la plantilla por el prefijo del BL y la compara con valores ya leídos. Existe un contrato inicial para lectura de PDF, pero aún no hay proveedor conectado ni lectura real o endpoints.
 
 ## Ejecutar en desarrollo
 
@@ -15,7 +15,7 @@ cd backend
 mvn spring-boot:run
 ```
 
-La clave de ejemplo es solo para desarrollo local. El volumen de PostgreSQL conserva los datos entre reinicios. Flyway está configurado y las futuras migraciones se guardarán en `backend/src/main/resources/db/migration/`; las migraciones iniciales crean las tablas de empresas, plantillas y campos de plantilla. Hibernate valida el esquema y no lo modifica automáticamente.
+La clave de ejemplo es solo para desarrollo local. El volumen de PostgreSQL conserva los datos entre reinicios. Flyway está configurado y las futuras migraciones se guardarán en `backend/src/main/resources/db/migration/`; las migraciones crean las tablas de empresas, plantillas, navieras y un historial de BL y resultados. El procesamiento interno de valores ya leídos guarda el BL, el intento y sus resultados, incluida la causa cuando no encuentra la naviera o no hay campos evaluables. Un servicio interno permite consultar el historial por empresa. La lectura real de PDF y la eliminación automática del historial aún no están implementadas. Hibernate valida el esquema y no lo modifica automáticamente.
 
 Para compilar y ejecutar las pruebas disponibles: `cd backend && mvn test`. Las pruebas con H2 en memoria comprueban la migración, la restricción de nombre y la persistencia de empresas y la comparación y evaluación de campos; no reemplazan la verificación en PostgreSQL. No hay todavía endpoints de negocio. El arranque requiere una base PostgreSQL accesible.
 

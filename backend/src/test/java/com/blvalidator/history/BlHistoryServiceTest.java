@@ -1,0 +1,82 @@
+package com.blvalidator.history;
+
+import static com.blvalidator.validation.DocumentSection.CONSIGNEE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.UUID;
+
+import com.blvalidator.client.Client;
+import com.blvalidator.client.ClientRepository;
+import com.blvalidator.validation.FieldEvaluation;
+import com.blvalidator.validation.FieldResult;
+import com.blvalidator.validation.ValidationResult;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@Transactional
+class BlHistoryServiceTest {
+    @Autowired private ClientRepository clients;
+    @Autowired private BlHistoryService history;
+    @Autowired private ValidationAttemptRepository attempts;
+    @Autowired private StoredFieldResultRepository fields;
+    @Autowired private ProcessedBlRepository bls;
+    @Autowired private EntityManager entityManager;
+
+    @Test
+    void keepsEachAttemptAndItsFieldValues() {
+        Client client = clients.save(new Client(UUID.randomUUID(), "Empresa"));
+        ProcessedBl bl = history.createBl(client.getId(), "ABC123");
+        ValidationResult firstResult = new ValidationResult(ValidationResult.Status.REJECTED, List.of(
+                new FieldEvaluation(CONSIGNEE, "Nombre", "Empresa", "Emprsa", FieldResult.MISMATCH)), null);
+        ValidationResult secondResult = new ValidationResult(ValidationResult.Status.VALIDATED, List.of(
+                new FieldEvaluation(CONSIGNEE, "Nombre", "Empresa", "Empresa", FieldResult.MATCH)), null);
+        ValidationAttempt first = history.saveAttempt(client.getId(), bl.getId(), firstResult);
+        ValidationAttempt second = history.saveAttempt(client.getId(), bl.getId(), secondResult);
+        entityManager.flush();
+        entityManager.clear();
+
+        BlHistory savedHistory = history.getHistory(client.getId(), bl.getId());
+        assertThat(savedHistory.blNumber()).isEqualTo("ABC123");
+        assertThat(savedHistory.attempts()).extracting(AttemptDetails::status)
+                .containsExactlyInAnyOrder(ValidationResult.Status.REJECTED, ValidationResult.Status.VALIDATED);
+        assertThat(savedHistory.attempts()).flatExtracting(AttemptDetails::fields)
+                .extracting(FieldEvaluation::foundValue).containsExactlyInAnyOrder("Emprsa", "Empresa");
+
+        assertThat(bls.findByIdAndClientId(bl.getId(), client.getId())).get()
+                .extracting(ProcessedBl::getBlNumber).isEqualTo("ABC123");
+        assertThat(attempts.findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(bl.getId(), client.getId()))
+                .extracting(ValidationAttempt::getId).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(fields.findAllByAttemptIdAndAttemptBlClientId(first.getId(), client.getId()))
+                .extracting(StoredFieldResult::getFoundValue).containsExactly("Emprsa");
+        assertThat(fields.findAllByAttemptIdAndAttemptBlClientId(second.getId(), client.getId()))
+                .extracting(StoredFieldResult::getResult).containsExactly(FieldResult.MATCH);
+    }
+
+    @Test
+    void anotherClientCannotSaveOrReadHistory() {
+        Client clientA = clients.save(new Client(UUID.randomUUID(), "Empresa A"));
+        Client clientB = clients.save(new Client(UUID.randomUUID(), "Empresa B"));
+        ProcessedBl bl = history.createBl(clientA.getId(), "ABC123");
+        ValidationResult result = new ValidationResult(ValidationResult.Status.ERROR, List.of(), ValidationResult.ErrorReason.CARRIER_NOT_FOUND);
+        ValidationAttempt attempt = history.saveAttempt(clientA.getId(), bl.getId(), result);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(history.getHistory(clientA.getId(), bl.getId()).attempts())
+                .extracting(AttemptDetails::errorReason)
+                .containsExactly(ValidationResult.ErrorReason.CARRIER_NOT_FOUND);
+        assertThat(bls.findByIdAndClientId(bl.getId(), clientB.getId())).isEmpty();
+        assertThat(attempts.findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(bl.getId(), clientB.getId())).isEmpty();
+        assertThat(fields.findAllByAttemptIdAndAttemptBlClientId(attempt.getId(), clientB.getId())).isEmpty();
+        assertThatThrownBy(() -> history.getHistory(clientB.getId(), bl.getId()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("El BL no está disponible");
+        assertThatThrownBy(() -> history.saveAttempt(clientB.getId(), bl.getId(), result))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("El BL no está disponible");
+    }
+}
