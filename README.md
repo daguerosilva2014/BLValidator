@@ -1,6 +1,6 @@
 # BLValidator
 
-Proyecto en etapa inicial para validar Master Bills of Lading. El backend es una base Spring Boot con PostgreSQL y Flyway; el motor de comparación y sus estados tienen una implementación inicial que identifica las secciones Consignee y Description of goods; el procesamiento completo de BL y la interfaz aún no están implementados. La primera migración y el repositorio permiten persistir empresas cliente desde el código; aún no hay endpoints para administrarlas.
+Proyecto en etapa inicial para validar Master Bills of Lading. El backend es una base Spring Boot con PostgreSQL y Flyway; el motor de comparación y sus estados tienen una implementación inicial que identifica las secciones Consignee y Description of goods; el procesamiento completo de BL y la interfaz aún no están implementados. Las empresas, plantillas y navieras pueden persistirse desde el código; un servicio interno selecciona la plantilla por el prefijo del BL y la compara con valores ya leídos. Aún no hay endpoints ni lectura real de PDF.
 
 ## Ejecutar en desarrollo
 
