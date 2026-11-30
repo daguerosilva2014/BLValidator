@@ -19,6 +19,14 @@ class FieldComparatorTest {
     }
 
     @Test
+    void comparesFullWidthLettersAndDigits() {
+        assertThat(comparator.compare("EMPRESA 123", "ＥＭＰＲＥＳＡ　１２３"))
+                .isEqualTo(FieldResult.MATCH);
+        assertThat(comparator.compare("EMPRESA 123", "ＥＭＰＲＥＳＡ　１２４"))
+                .isEqualTo(FieldResult.MISMATCH);
+    }
+
+    @Test
     void spellingDifferencesFailIncludingLetterEnye() {
         assertThat(comparator.compare("Buenos Aires", "Buenos Airez"))
                 .isEqualTo(FieldResult.MISMATCH);

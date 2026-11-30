@@ -21,8 +21,20 @@ public class FieldComparator {
         return FieldResult.MISMATCH;
     }
 
+    private String convertFullWidthCharacters(String value) {
+        StringBuilder converted = new StringBuilder();
+        for (char character : value.toCharArray()) {
+            if (character >= '\uFF01' && character <= '\uFF5E') {
+                character = (char) (character - 0xFEE0);
+            }
+            converted.append(character);
+        }
+        return converted.toString();
+    }
+
     private String normalize(String value) {
-        String lowerCase = value.toLowerCase(Locale.ROOT);
+        String standardWidth = convertFullWidthCharacters(value);
+        String lowerCase = standardWidth.toLowerCase(Locale.ROOT);
         String decomposed = Normalizer.normalize(lowerCase, Normalizer.Form.NFD);
         String withoutVowelAccents = decomposed.replaceAll(VOWEL_ACCENTS, "");
         return withoutVowelAccents.replaceAll(PUNCTUATION_AND_WHITESPACE, "");

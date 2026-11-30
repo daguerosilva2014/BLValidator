@@ -1,6 +1,6 @@
 # BLValidator
 
-Proyecto en etapa inicial para validar Master Bills of Lading. El backend es una base Spring Boot con PostgreSQL y Flyway; la comparación de campos tiene una implementación inicial; el procesamiento completo de BL y la interfaz aún no están implementados. La primera migración y el repositorio permiten persistir empresas cliente desde el código; aún no hay endpoints para administrarlas.
+Proyecto en etapa inicial para validar Master Bills of Lading. El backend es una base Spring Boot con PostgreSQL y Flyway; el motor de comparación y sus estados tienen una implementación inicial que identifica las secciones Consignee y Description of goods; el procesamiento completo de BL y la interfaz aún no están implementados. La primera migración y el repositorio permiten persistir empresas cliente desde el código; aún no hay endpoints para administrarlas.
 
 ## Ejecutar en desarrollo
 
@@ -15,9 +15,9 @@ cd backend
 mvn spring-boot:run
 ```
 
-La clave de ejemplo es solo para desarrollo local. El volumen de PostgreSQL conserva los datos entre reinicios. Flyway está configurado y las futuras migraciones se guardarán en `backend/src/main/resources/db/migration/`; la primera migración crea la tabla `clients` con identificador y nombre obligatorio. Hibernate valida el esquema y no lo modifica automáticamente.
+La clave de ejemplo es solo para desarrollo local. El volumen de PostgreSQL conserva los datos entre reinicios. Flyway está configurado y las futuras migraciones se guardarán en `backend/src/main/resources/db/migration/`; las migraciones iniciales crean las tablas de empresas, plantillas y campos de plantilla. Hibernate valida el esquema y no lo modifica automáticamente.
 
-Para compilar y ejecutar las pruebas disponibles: `cd backend && mvn test`. Las pruebas con H2 en memoria comprueban la migración, la restricción de nombre y la persistencia de empresas y la comparación de campos; no reemplazan la verificación en PostgreSQL. No hay todavía endpoints de negocio. El arranque requiere una base PostgreSQL accesible.
+Para compilar y ejecutar las pruebas disponibles: `cd backend && mvn test`. Las pruebas con H2 en memoria comprueban la migración, la restricción de nombre y la persistencia de empresas y la comparación y evaluación de campos; no reemplazan la verificación en PostgreSQL. No hay todavía endpoints de negocio. El arranque requiere una base PostgreSQL accesible.
 
 ## Abrir el backend en IntelliJ IDEA
 
