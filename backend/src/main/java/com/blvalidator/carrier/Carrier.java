@@ -38,8 +38,17 @@ public class Carrier {
     }
 
     public Carrier(UUID id, Client client, Template template, String name, String prefix) {
-        if (id == null || client == null || template == null) {
-            throw new IllegalArgumentException("La naviera necesita identificador, empresa y plantilla");
+        if (id == null || client == null) {
+            throw new IllegalArgumentException("La naviera necesita identificador y empresa");
+        }
+        this.id = id;
+        this.client = client;
+        update(template, name, prefix);
+    }
+
+    public void update(Template template, String name, String prefix) {
+        if (template == null) {
+            throw new IllegalArgumentException("La naviera necesita una plantilla");
         }
         if (name == null || name.isBlank() || name.strip().length() > 255) {
             throw new IllegalArgumentException("El nombre de la naviera es inválido");
@@ -47,8 +56,6 @@ public class Carrier {
         if (!client.getId().equals(template.getClient().getId())) {
             throw new IllegalArgumentException("La plantilla no está disponible");
         }
-        this.id = id;
-        this.client = client;
         this.template = template;
         this.name = name.strip();
         this.prefix = normalizePrefix(prefix);

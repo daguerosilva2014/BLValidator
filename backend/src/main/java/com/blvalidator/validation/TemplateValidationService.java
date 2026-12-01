@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.blvalidator.common.NotFoundException;
 import com.blvalidator.template.TemplateField;
 import com.blvalidator.template.TemplateFieldRepository;
 import com.blvalidator.template.TemplateRepository;
@@ -36,7 +37,7 @@ public class TemplateValidationService {
             throw new IllegalArgumentException("La empresa, la plantilla y los valores leídos son obligatorios");
         }
         if (templates.findByIdAndClientId(templateId, clientId).isEmpty()) {
-            throw new IllegalArgumentException("La plantilla no está disponible");
+            throw new NotFoundException("La plantilla no está disponible");
         }
     }
 

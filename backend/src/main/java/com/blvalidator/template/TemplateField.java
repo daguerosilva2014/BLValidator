@@ -38,21 +38,33 @@ public class TemplateField {
     }
 
     public TemplateField(UUID id, Template template, DocumentSection section, String name, String expectedValue) {
-        if (id == null || template == null || section == null) {
-            throw new IllegalArgumentException("El campo necesita identificador, plantilla y sección");
-        }
-        if (name == null || name.isBlank() || name.length() > 255) {
-            throw new IllegalArgumentException("El nombre del campo debe tener entre 1 y 255 caracteres");
+        if (id == null || template == null) {
+            throw new IllegalArgumentException("El campo necesita identificador y plantilla");
         }
         this.id = id;
         this.template = template;
+        update(section, name, expectedValue);
+    }
+
+    public void update(DocumentSection section, String name, String expectedValue) {
+        if (section == null) {
+            throw new IllegalArgumentException("La sección del campo es obligatoria");
+        }
+        if (name == null || name.isBlank() || name.strip().length() > 255) {
+            throw new IllegalArgumentException("El nombre del campo debe tener entre 1 y 255 caracteres");
+        }
         this.section = section;
         this.name = name.strip();
-        this.expectedValue = expectedValue;
+        // Un valor en blanco equivale a no tener valor esperado: el campo no se evalúa.
+        this.expectedValue = expectedValue == null || expectedValue.isBlank() ? null : expectedValue.strip();
     }
 
     public UUID getId() {
         return id;
+    }
+
+    public Template getTemplate() {
+        return template;
     }
 
     public DocumentSection getSection() {

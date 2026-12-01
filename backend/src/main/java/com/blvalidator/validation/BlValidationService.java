@@ -29,7 +29,7 @@ public class BlValidationService {
 
         Optional<Carrier> carrier = carriers.findByBlNumber(clientId, blNumber);
         if (carrier.isEmpty()) {
-            return new ValidationResult(ValidationResult.Status.ERROR, List.of(), ValidationResult.ErrorReason.CARRIER_NOT_FOUND);
+            return new ValidationResult(ValidationResult.Status.ERROR, List.of(), ErrorReason.CARRIER_NOT_FOUND);
         }
 
         UUID templateId = carrier.get().getTemplate().getId();

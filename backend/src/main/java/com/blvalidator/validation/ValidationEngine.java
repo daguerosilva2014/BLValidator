@@ -27,7 +27,7 @@ public class ValidationEngine {
 
         ValidationResult.Status status;
         if (evaluatedFields.isEmpty()) {
-            return new ValidationResult(ValidationResult.Status.ERROR, evaluatedFields, ValidationResult.ErrorReason.NO_EVALUABLE_FIELDS);
+            return new ValidationResult(ValidationResult.Status.ERROR, evaluatedFields, ErrorReason.NO_EVALUABLE_FIELDS);
         } else if (hasFailedField) {
             return new ValidationResult(ValidationResult.Status.REJECTED, evaluatedFields, null);
         } else {

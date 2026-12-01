@@ -9,4 +9,6 @@ public interface ValidationAttemptRepository extends Repository<ValidationAttemp
     ValidationAttempt save(ValidationAttempt attempt);
 
     List<ValidationAttempt> findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(UUID blId, UUID clientId);
+
+    List<ValidationAttempt> findAllByBlClientId(UUID clientId);
 }

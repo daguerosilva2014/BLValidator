@@ -1,10 +1,14 @@
 package com.blvalidator.carrier;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
+import com.blvalidator.common.NotFoundException;
 import com.blvalidator.template.Template;
 import com.blvalidator.template.TemplateRepository;
 import org.springframework.stereotype.Service;
@@ -29,17 +33,52 @@ public class CarrierService {
             throw new IllegalArgumentException("La empresa y la plantilla son obligatorias");
         }
         Client client = clients.findByIdForUpdate(clientId)
-                .orElseThrow(() -> new IllegalArgumentException("La empresa no está disponible"));
+                .orElseThrow(() -> new NotFoundException("La empresa no está disponible"));
         Template template = templates.findByIdAndClientId(templateId, clientId)
-                .orElseThrow(() -> new IllegalArgumentException("La plantilla no está disponible"));
+                .orElseThrow(() -> new NotFoundException("La plantilla no está disponible"));
         Carrier carrier = new Carrier(UUID.randomUUID(), client, template, name, prefix);
+        checkPrefixDoesNotOverlap(clientId, carrier.getId(), carrier.getPrefix());
+        return carriers.save(carrier);
+    }
 
+    @Transactional
+    public Carrier update(UUID clientId, UUID carrierId, UUID templateId, String name, String prefix) {
+        if (clientId == null || carrierId == null || templateId == null) {
+            throw new IllegalArgumentException("La empresa, la naviera y la plantilla son obligatorias");
+        }
+        // Mismo bloqueo que al crear: evita que dos cambios simultáneos dejen prefijos superpuestos.
+        clients.findByIdForUpdate(clientId)
+                .orElseThrow(() -> new NotFoundException("La empresa no está disponible"));
+        Carrier carrier = carriers.findByIdAndClientId(carrierId, clientId)
+                .orElseThrow(() -> new NotFoundException("La naviera no está disponible"));
+        Template template = templates.findByIdAndClientId(templateId, clientId)
+                .orElseThrow(() -> new NotFoundException("La plantilla no está disponible"));
+        // Se valida antes de modificar la entidad: Hibernate sincroniza los cambios pendientes antes de cada
+        // consulta, y un prefijo repetido fallaría por la restricción de la base en lugar de dar un mensaje claro.
+        checkPrefixDoesNotOverlap(clientId, carrierId, Carrier.normalizePrefix(prefix));
+        carrier.update(template, name, prefix);
+        return carrier;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Carrier> list(UUID clientId) {
+        if (clientId == null) {
+            throw new IllegalArgumentException("La empresa es obligatoria");
+        }
+        List<Carrier> result = new ArrayList<>(carriers.findAllByClientId(clientId));
+        result.sort(Comparator.comparing(Carrier::getName, String.CASE_INSENSITIVE_ORDER));
+        return result;
+    }
+
+    private void checkPrefixDoesNotOverlap(UUID clientId, UUID carrierId, String prefix) {
         for (Carrier existing : carriers.findAllByClientId(clientId)) {
-            if (existing.getPrefix().startsWith(carrier.getPrefix()) || carrier.getPrefix().startsWith(existing.getPrefix())) {
+            if (existing.getId().equals(carrierId)) {
+                continue;
+            }
+            if (existing.getPrefix().startsWith(prefix) || prefix.startsWith(existing.getPrefix())) {
                 throw new IllegalArgumentException("El prefijo ya existe o se superpone con otro");
             }
         }
-        return carriers.save(carrier);
     }
 
     @Transactional(readOnly = true)

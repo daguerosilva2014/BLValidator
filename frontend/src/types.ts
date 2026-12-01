@@ -1,0 +1,57 @@
+export type Section = 'CONSIGNEE' | 'DESCRIPTION_OF_GOODS'
+export type Field = {
+  id: string
+  section: Section
+  name: string
+  // null: el campo no tiene valor esperado y no se evalúa.
+  expectedValue: string | null
+}
+export type Template = { id: string; name: string; fields: Field[] }
+export type Carrier = {
+  id: string
+  name: string
+  prefix: string
+  templateId: string
+}
+export type View = 'processed' | 'templates' | 'carriers'
+
+export type ValidationStatus = 'VALIDATED' | 'REJECTED' | 'ERROR'
+export type ErrorReason =
+  | 'CARRIER_NOT_FOUND'
+  | 'NO_EVALUABLE_FIELDS'
+  | 'BL_NUMBER_NOT_FOUND'
+  | 'DOCUMENT_UNREADABLE'
+  | 'READING_SERVICE_FAILED'
+export type FieldResult = 'MATCH' | 'MISMATCH' | 'MISSING'
+
+export type FieldEvaluation = {
+  section: Section
+  name: string
+  expectedValue: string
+  foundValue: string | null
+  result: FieldResult
+}
+export type Attempt = {
+  id: string
+  createdAt: string
+  status: ValidationStatus
+  errorReason: ErrorReason | null
+  fields: FieldEvaluation[]
+}
+export type BlHistory = {
+  blId: string
+  blNumber: string | null
+  attempts: Attempt[]
+}
+export type BlSummary = {
+  blId: string
+  blNumber: string | null
+  processedAt: string
+  status: ValidationStatus
+  errorReason: ErrorReason | null
+}
+
+export const sectionLabels: Record<Section, string> = {
+  CONSIGNEE: 'Consignee',
+  DESCRIPTION_OF_GOODS: 'Description of goods',
+}

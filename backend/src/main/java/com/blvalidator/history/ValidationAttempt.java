@@ -3,6 +3,7 @@ package com.blvalidator.history;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.blvalidator.validation.ErrorReason;
 import com.blvalidator.validation.ValidationResult;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -33,7 +34,7 @@ public class ValidationAttempt {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "error_reason", length = 32)
-    private ValidationResult.ErrorReason errorReason;
+    private ErrorReason errorReason;
 
     protected ValidationAttempt() {
     }
@@ -53,11 +54,15 @@ public class ValidationAttempt {
         return id;
     }
 
+    public ProcessedBl getBl() {
+        return bl;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
 
-    public ValidationResult.ErrorReason getErrorReason() {
+    public ErrorReason getErrorReason() {
         return errorReason;
     }
 

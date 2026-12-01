@@ -48,7 +48,7 @@ class ValidationEngineTest {
                 .isEqualTo(ValidationResult.Status.ERROR);
         ValidationResult emptyResult = engine.validate(List.of());
         assertThat(emptyResult.status()).isEqualTo(ValidationResult.Status.ERROR);
-        assertThat(emptyResult.errorReason()).isEqualTo(ValidationResult.ErrorReason.NO_EVALUABLE_FIELDS);
+        assertThat(emptyResult.errorReason()).isEqualTo(ErrorReason.NO_EVALUABLE_FIELDS);
     }
 
     @Test
@@ -62,7 +62,7 @@ class ValidationEngineTest {
         assertThatThrownBy(() -> new ValidationResult(ValidationResult.Status.ERROR, List.of(), null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ValidationResult(ValidationResult.Status.VALIDATED, List.of(),
-                ValidationResult.ErrorReason.CARRIER_NOT_FOUND))
+                ErrorReason.CARRIER_NOT_FOUND))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

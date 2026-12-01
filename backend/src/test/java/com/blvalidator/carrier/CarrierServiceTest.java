@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
+import com.blvalidator.common.NotFoundException;
 import com.blvalidator.template.Template;
 import com.blvalidator.template.TemplateRepository;
 import org.junit.jupiter.api.Test;
@@ -87,5 +88,49 @@ class CarrierServiceTest {
                 "INSERT INTO carriers (id, client_id, template_id, name, prefix) VALUES (?, ?, ?, ?, ?)",
                 UUID.randomUUID(), clientA.getId(), templateB.getId(), "Naviera", "ABC"))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void updatesACarrierKeepingOrChangingItsOwnPrefix() {
+        Client client = clients.save(new Client(UUID.randomUUID(), "Empresa"));
+        Template first = templates.save(new Template(UUID.randomUUID(), client, "Primera"));
+        Template second = templates.save(new Template(UUID.randomUUID(), client, "Segunda"));
+        Carrier carrier = service.create(client.getId(), first.getId(), "Naviera", "ABC");
+
+        service.update(client.getId(), carrier.getId(), second.getId(), "Naviera renombrada", "abc");
+        service.update(client.getId(), carrier.getId(), second.getId(), "Naviera renombrada", "ABCD");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(service.list(client.getId())).singleElement().satisfies(saved -> {
+            assertThat(saved.getName()).isEqualTo("Naviera renombrada");
+            assertThat(saved.getPrefix()).isEqualTo("ABCD");
+            assertThat(saved.getTemplate().getId()).isEqualTo(second.getId());
+        });
+    }
+
+    @Test
+    void rejectsAnUpdateThatOverlapsAnotherCarrierWithAClearMessage() {
+        Client client = clients.save(new Client(UUID.randomUUID(), "Empresa"));
+        Template template = templates.save(new Template(UUID.randomUUID(), client, "Plantilla"));
+        service.create(client.getId(), template.getId(), "Primera", "ABC");
+        Carrier second = service.create(client.getId(), template.getId(), "Segunda", "XYZ");
+
+        assertThatThrownBy(() -> service.update(client.getId(), second.getId(), template.getId(), "Segunda", "ABC"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("El prefijo ya existe o se superpone con otro");
+    }
+
+    @Test
+    void doesNotUpdateAnotherClientCarrier() {
+        Client owner = clients.save(new Client(UUID.randomUUID(), "Dueña"));
+        Client other = clients.save(new Client(UUID.randomUUID(), "Otra"));
+        Template ownerTemplate = templates.save(new Template(UUID.randomUUID(), owner, "Plantilla"));
+        Template otherTemplate = templates.save(new Template(UUID.randomUUID(), other, "Plantilla"));
+        Carrier carrier = service.create(owner.getId(), ownerTemplate.getId(), "Naviera", "ABC");
+
+        assertThatThrownBy(() -> service.update(other.getId(), carrier.getId(), otherTemplate.getId(), "X", "XYZ"))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.update(owner.getId(), carrier.getId(), otherTemplate.getId(), "X", "XYZ"))
+                .isInstanceOf(NotFoundException.class);
     }
 }

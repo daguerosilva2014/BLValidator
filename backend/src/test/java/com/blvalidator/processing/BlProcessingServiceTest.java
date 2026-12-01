@@ -19,6 +19,7 @@ import com.blvalidator.template.Template;
 import com.blvalidator.template.TemplateField;
 import com.blvalidator.template.TemplateFieldRepository;
 import com.blvalidator.template.TemplateRepository;
+import com.blvalidator.validation.ErrorReason;
 import com.blvalidator.validation.FieldResult;
 import com.blvalidator.validation.ValidationResult;
 import jakarta.persistence.EntityManager;
@@ -71,10 +72,10 @@ class BlProcessingServiceTest {
         entityManager.clear();
 
         assertThat(result.validation().status()).isEqualTo(ValidationResult.Status.ERROR);
-        assertThat(result.validation().errorReason()).isEqualTo(ValidationResult.ErrorReason.CARRIER_NOT_FOUND);
+        assertThat(result.validation().errorReason()).isEqualTo(ErrorReason.CARRIER_NOT_FOUND);
         assertThat(bls.findByIdAndClientId(result.blId(), client.getId())).isPresent();
         assertThat(attempts.findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(result.blId(), client.getId()))
-                .extracting(ValidationAttempt::getErrorReason).containsExactly(ValidationResult.ErrorReason.CARRIER_NOT_FOUND);
+                .extracting(ValidationAttempt::getErrorReason).containsExactly(ErrorReason.CARRIER_NOT_FOUND);
         assertThat(storedFields.findAllByAttemptIdAndAttemptBlClientId(result.attemptId(), client.getId())).isEmpty();
     }
 
@@ -88,10 +89,10 @@ class BlProcessingServiceTest {
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(result.validation().errorReason()).isEqualTo(ValidationResult.ErrorReason.NO_EVALUABLE_FIELDS);
+        assertThat(result.validation().errorReason()).isEqualTo(ErrorReason.NO_EVALUABLE_FIELDS);
         assertThat(attempts.findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(result.blId(), client.getId()))
                 .extracting(ValidationAttempt::getErrorReason)
-                .containsExactly(ValidationResult.ErrorReason.NO_EVALUABLE_FIELDS);
+                .containsExactly(ErrorReason.NO_EVALUABLE_FIELDS);
     }
 
     @Test

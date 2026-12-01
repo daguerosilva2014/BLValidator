@@ -4,11 +4,13 @@ import static com.blvalidator.validation.DocumentSection.CONSIGNEE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
+import com.blvalidator.validation.ErrorReason;
 import com.blvalidator.validation.FieldEvaluation;
 import com.blvalidator.validation.FieldResult;
 import com.blvalidator.validation.ValidationResult;
@@ -63,14 +65,14 @@ class BlHistoryServiceTest {
         Client clientA = clients.save(new Client(UUID.randomUUID(), "Empresa A"));
         Client clientB = clients.save(new Client(UUID.randomUUID(), "Empresa B"));
         ProcessedBl bl = history.createBl(clientA.getId(), "ABC123");
-        ValidationResult result = new ValidationResult(ValidationResult.Status.ERROR, List.of(), ValidationResult.ErrorReason.CARRIER_NOT_FOUND);
+        ValidationResult result = new ValidationResult(ValidationResult.Status.ERROR, List.of(), ErrorReason.CARRIER_NOT_FOUND);
         ValidationAttempt attempt = history.saveAttempt(clientA.getId(), bl.getId(), result);
         entityManager.flush();
         entityManager.clear();
 
         assertThat(history.getHistory(clientA.getId(), bl.getId()).attempts())
                 .extracting(AttemptDetails::errorReason)
-                .containsExactly(ValidationResult.ErrorReason.CARRIER_NOT_FOUND);
+                .containsExactly(ErrorReason.CARRIER_NOT_FOUND);
         assertThat(bls.findByIdAndClientId(bl.getId(), clientB.getId())).isEmpty();
         assertThat(attempts.findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(bl.getId(), clientB.getId())).isEmpty();
         assertThat(fields.findAllByAttemptIdAndAttemptBlClientId(attempt.getId(), clientB.getId())).isEmpty();
@@ -78,5 +80,30 @@ class BlHistoryServiceTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("El BL no está disponible");
         assertThatThrownBy(() -> history.saveAttempt(clientB.getId(), bl.getId(), result))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("El BL no está disponible");
+    }
+
+    @Test
+    void summarizesTheLatestAttemptOfEachClientBlNewestFirst() {
+        Client client = clients.save(new Client(UUID.randomUUID(), "Empresa"));
+        Client other = clients.save(new Client(UUID.randomUUID(), "Otra"));
+        Instant base = Instant.parse("2026-12-01T10:00:00Z");
+        ValidationResult rejected = new ValidationResult(ValidationResult.Status.REJECTED, List.of(), null);
+        ValidationResult validated = new ValidationResult(ValidationResult.Status.VALIDATED, List.of(), null);
+        ValidationResult failed = new ValidationResult(ValidationResult.Status.ERROR, List.of(),
+                ErrorReason.READING_SERVICE_FAILED);
+        ProcessedBl older = history.createBl(client.getId(), "ABC1");
+        attempts.save(new ValidationAttempt(UUID.randomUUID(), older, base, rejected));
+        attempts.save(new ValidationAttempt(UUID.randomUUID(), older, base.plusSeconds(60), validated));
+        ProcessedBl newer = history.createBl(client.getId(), null);
+        attempts.save(new ValidationAttempt(UUID.randomUUID(), newer, base.plusSeconds(120), failed));
+        ProcessedBl foreign = history.createBl(other.getId(), "XYZ1");
+        attempts.save(new ValidationAttempt(UUID.randomUUID(), foreign, base.plusSeconds(180), validated));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(history.listSummaries(client.getId())).containsExactly(
+                new BlSummary(newer.getId(), null, base.plusSeconds(120), ValidationResult.Status.ERROR,
+                        ErrorReason.READING_SERVICE_FAILED),
+                new BlSummary(older.getId(), "ABC1", base.plusSeconds(60), ValidationResult.Status.VALIDATED, null));
     }
 }

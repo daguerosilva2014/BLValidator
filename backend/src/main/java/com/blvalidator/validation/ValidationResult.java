@@ -20,8 +20,4 @@ public record ValidationResult(Status status, List<FieldEvaluation> fields, Erro
         ERROR
     }
 
-    public enum ErrorReason {
-        CARRIER_NOT_FOUND,
-        NO_EVALUABLE_FIELDS
-    }
 }
