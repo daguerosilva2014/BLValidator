@@ -9,16 +9,29 @@ import {
   within,
 } from '@testing-library/react'
 import App from './App'
-import type { BlHistory, Carrier, Template } from './types'
+import type { Account, BlHistory, Carrier, Template, UserSummary } from './types'
 
 // Backend falso en memoria: responde las mismas rutas y errores que la API real.
 type FakeBackend = {
   templates: Template[]
   carriers: Carrier[]
   bls: BlHistory[]
+  users: UserSummary[]
+  // token -> cuenta; borrar una entrada simula una sesión invalidada en el servidor.
+  sessions: Record<string, Account>
   uploadResult?: BlHistory
   down: boolean
 }
+
+const admin: Account = {
+  userId: 'u-admin',
+  email: 'admin@ejemplo.com',
+  role: 'ADMIN',
+  clientId: 'c1',
+  clientName: 'Importadora Demo',
+}
+const operator: Account = { ...admin, userId: 'u-user', email: 'user@ejemplo.com', role: 'USER' }
+const PUBLIC_PATHS = ['/auth/login', '/auth/register', '/auth/password-recovery', '/auth/password-reset']
 
 let backend: FakeBackend
 let nextId = 0
@@ -39,6 +52,42 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
   const body =
     typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   let match: RegExpMatchArray | null
+
+  if (!PUBLIC_PATHS.includes(path)) {
+    const token = new Headers(init.headers).get('Authorization')?.replace('Bearer ', '')
+    if (!token || !backend.sessions[token]) {
+      return json(401, { message: 'La sesión no es válida o venció. Iniciá sesión nuevamente.' })
+    }
+  }
+  if (method === 'POST' && path === '/auth/login') {
+    const account = [admin, operator].find((a) => a.email === body.email)
+    if (!account || body.password !== 'contraseña-correcta') {
+      return json(401, { message: 'El email o la contraseña son incorrectos' })
+    }
+    backend.sessions[`token-${account.userId}`] = account
+    return json(200, { token: `token-${account.userId}`, account })
+  }
+  if (method === 'POST' && path === '/auth/register') {
+    const account = { ...admin, userId: 'u-new', email: body.email, clientName: body.companyName }
+    backend.sessions['token-new'] = account
+    return json(201, { token: 'token-new', account })
+  }
+  if (method === 'POST' && path === '/auth/password-recovery') return json(204)
+  if (method === 'POST' && path === '/auth/password-reset') {
+    return body.token === 'enlace-valido'
+      ? json(204)
+      : json(400, { message: 'El enlace no es válido o venció' })
+  }
+  if (method === 'GET' && path === '/auth/me') {
+    const token = new Headers(init.headers).get('Authorization')!.replace('Bearer ', '')
+    return json(200, backend.sessions[token])
+  }
+  if (method === 'GET' && path === '/users') return json(200, backend.users)
+  if (method === 'POST' && path === '/users') {
+    const user = { id: `u${++nextId}`, email: body.email, role: body.role, enabled: true, pending: true }
+    backend.users.push(user)
+    return json(201, user)
+  }
 
   if (method === 'GET' && path === '/templates') return json(200, backend.templates)
   if (method === 'POST' && path === '/templates') {
@@ -110,9 +159,17 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
 
 beforeEach(() => {
   nextId = 0
+  window.history.replaceState(null, '', '/')
+  sessionStorage.clear()
+  // Por defecto los tests empiezan con un ADMIN que ya inició sesión.
+  sessionStorage.setItem('blvalidator.token', 'token-u-admin')
   backend = {
     down: false,
     bls: [],
+    users: [
+      { id: admin.userId, email: admin.email, role: 'ADMIN', enabled: true, pending: false },
+    ],
+    sessions: { 'token-u-admin': admin },
     templates: [
       {
         id: 'general',
@@ -154,8 +211,9 @@ describe('configuración de plantillas y navieras', () => {
   it('carga las plantillas desde la API', async () => {
     await renderLoaded()
     expect(screen.getByText('Empresa Ejemplo S.A.')).toBeTruthy()
-    expect(screen.getByText(/empresa de ejemplo/i)).toBeTruthy()
-    expect(fetch).toHaveBeenCalledWith('/api/v1/templates', undefined)
+    expect(screen.getByText('Importadora Demo')).toBeTruthy()
+    const [, init] = vi.mocked(fetch).mock.calls.find(([url]) => url === '/api/v1/templates')!
+    expect(new Headers(init!.headers).get('Authorization')).toBe('Bearer token-u-admin')
   })
 
   it('muestra un error claro si el backend no responde y permite reintentar', async () => {
@@ -341,5 +399,127 @@ describe('BL procesados', () => {
 
     expect(await screen.findByText(/Falló el servicio de lectura/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'BL sin número' })).toBeTruthy()
+  })
+})
+
+describe('sesión y permisos', () => {
+  function login(email: string, password: string) {
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } })
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: password } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
+  }
+
+  it('sin sesión muestra el login y al ingresar abre la aplicación', async () => {
+    sessionStorage.clear()
+    render(<App />)
+
+    login(admin.email, 'incorrecta')
+    expect(await screen.findByText('El email o la contraseña son incorrectos')).toBeTruthy()
+
+    login(admin.email, 'contraseña-correcta')
+    expect(
+      await screen.findByRole('heading', { name: 'Instrucción general' }),
+    ).toBeTruthy()
+    expect(sessionStorage.getItem('blvalidator.token')).toBe('token-u-admin')
+  })
+
+  it('registra una empresa nueva', async () => {
+    sessionStorage.clear()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Crear una empresa' }))
+    fireEvent.change(screen.getByLabelText('Nombre de la empresa'), {
+      target: { value: 'Mi Importadora' },
+    })
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'nuevo@ejemplo.com' },
+    })
+    fireEvent.change(screen.getByLabelText('Contraseña'), {
+      target: { value: 'contraseña-segura' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear empresa' }))
+
+    expect(await screen.findByText('Mi Importadora')).toBeTruthy()
+  })
+
+  it('vuelve al login si el servidor invalida la sesión', async () => {
+    await renderLoaded()
+    delete backend.sessions['token-u-admin']
+
+    fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
+
+    expect(
+      await screen.findByText('Tu sesión terminó. Iniciá sesión nuevamente.'),
+    ).toBeTruthy()
+    expect(sessionStorage.getItem('blvalidator.token')).toBeNull()
+  })
+
+  it('cerrar sesión borra el token y muestra el login', async () => {
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    expect(await screen.findByRole('button', { name: 'Ingresar' })).toBeTruthy()
+    expect(sessionStorage.getItem('blvalidator.token')).toBeNull()
+  })
+
+  it('un USER no ve la gestión de usuarios ni puede editar navieras', async () => {
+    sessionStorage.setItem('blvalidator.token', 'token-u-user')
+    backend.sessions = { 'token-u-user': operator }
+    await renderLoaded()
+
+    expect(screen.queryByRole('button', { name: 'Usuarios' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Navieras' }))
+    expect(screen.queryByRole('button', { name: 'Nueva naviera' })).toBeNull()
+    const row = screen.getByText('Naviera del Atlántico').closest('tr')!
+    expect(within(row).queryByRole('button', { name: 'Editar' })).toBeNull()
+    expect(
+      screen.getByText('Solo un administrador puede crear o editar navieras.'),
+    ).toBeTruthy()
+  })
+
+  it('un ADMIN invita a un usuario', async () => {
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Usuarios' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Invitar usuario' }))
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'equipo@ejemplo.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar invitación' }))
+
+    expect(await screen.findByText('equipo@ejemplo.com')).toBeTruthy()
+    expect(screen.getByText('Invitación pendiente')).toBeTruthy()
+    // No puede deshabilitarse a sí mismo desde la interfaz.
+    const table = screen.getByRole('region', { name: 'Lista de usuarios' })
+    const ownRow = within(table).getByText(admin.email).closest('tr')!
+    expect(within(ownRow).queryByRole('button', { name: 'Deshabilitar' })).toBeNull()
+  })
+
+  it('el enlace del correo permite elegir la contraseña', async () => {
+    sessionStorage.clear()
+    window.history.replaceState(null, '', '/?token=enlace-valido')
+    render(<App />)
+
+    fireEvent.change(screen.getByLabelText('Nueva contraseña'), {
+      target: { value: 'mi-contraseña' },
+    })
+    fireEvent.change(screen.getByLabelText('Repetí la contraseña'), {
+      target: { value: 'mi-contraseña' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(
+      await screen.findByText('Tu contraseña quedó guardada. Ya podés iniciar sesión.'),
+    ).toBeTruthy()
+    expect(window.location.search).toBe('')
+  })
+
+  it('la recuperación responde igual exista o no la cuenta', async () => {
+    sessionStorage.clear()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Olvidé mi contraseña' }))
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'quien-sea@ejemplo.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace' }))
+
+    expect(await screen.findByText(/Si el email corresponde a una cuenta/)).toBeTruthy()
   })
 })

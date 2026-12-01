@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
-import com.blvalidator.client.CurrentClient;
+import com.blvalidator.auth.CurrentUser;
 import com.blvalidator.history.BlHistory;
 import com.blvalidator.history.BlHistoryService;
 import com.blvalidator.history.BlSummary;
@@ -29,31 +29,31 @@ public class ProcessedBlController {
 
     private final PdfProcessingService processing;
     private final BlHistoryService history;
-    private final CurrentClient currentClient;
+    private final CurrentUser currentUser;
 
     public ProcessedBlController(PdfProcessingService processing, BlHistoryService history,
-                                 CurrentClient currentClient) {
+                                 CurrentUser currentUser) {
         this.processing = processing;
         this.history = history;
-        this.currentClient = currentClient;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
     public List<BlSummary> list() {
-        return history.listSummaries(currentClient.id());
+        return history.listSummaries(currentUser.clientId());
     }
 
     @GetMapping("/{blId}")
     public BlHistory detail(@PathVariable UUID blId) {
-        return history.getHistory(currentClient.id(), blId);
+        return history.getHistory(currentUser.clientId(), blId);
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public BlHistory upload(@RequestParam("file") MultipartFile file) {
         byte[] pdf = readPdf(file);
-        BlProcessingResult result = processing.process(currentClient.id(), pdf);
-        return history.getHistory(currentClient.id(), result.blId());
+        BlProcessingResult result = processing.process(currentUser.clientId(), pdf);
+        return history.getHistory(currentUser.clientId(), result.blId());
     }
 
     private byte[] readPdf(MultipartFile file) {

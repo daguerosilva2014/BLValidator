@@ -13,3 +13,11 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 21MB
+
+blvalidator:
+  jwt:
+    # Clave para firmar los JWT (HS256), de al menos 32 bytes. Sin ella la aplicación no arranca.
+    secret: ${JWT_SECRET}
+    expiration: 8h
+  # Dirección del frontend, usada para armar los enlaces de invitación y recuperación.
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}

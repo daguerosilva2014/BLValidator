@@ -1,17 +1,20 @@
 import {
   Anchor,
-  ChevronDown,
   CircleHelp,
   FileCheck2,
   Layers2,
-  Settings2,
   Ship,
+  Users,
 } from 'lucide-react'
-import type { View } from '../types'
+import type { Account, View } from '../types'
 
-type Props = { view: View; onNavigate: (view: View) => void }
+type Props = {
+  view: View
+  onNavigate: (view: View) => void
+  account: Account
+}
 
-export function Sidebar({ view, onNavigate }: Props) {
+export function Sidebar({ view, onNavigate, account }: Props) {
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -24,12 +27,13 @@ export function Sidebar({ view, onNavigate }: Props) {
         </span>
       </div>
       <div className="workspace">
-        <span className="workspace-icon">E</span>
-        <span className="workspace-copy">
-          <strong>Espacio de trabajo</strong>
-          <small>Empresa demo</small>
+        <span className="workspace-icon" aria-hidden="true">
+          {account.clientName.charAt(0).toUpperCase()}
         </span>
-        <ChevronDown size={16} />
+        <span className="workspace-copy">
+          <strong>{account.clientName}</strong>
+          <small>{account.role === 'ADMIN' ? 'Administrador' : 'Usuario'}</small>
+        </span>
       </div>
       <div className="nav-heading">TRABAJO</div>
       <nav aria-label="Navegación principal" className="navigation">
@@ -58,11 +62,16 @@ export function Sidebar({ view, onNavigate }: Props) {
           <Ship size={18} />
           <span>Navieras</span>
         </button>
-        <button className="nav-item nav-disabled" disabled>
-          <Settings2 size={18} />
-          <span>Configuración</span>
-          <span className="soon">Próximamente</span>
-        </button>
+        {account.role === 'ADMIN' && (
+          <button
+            className={`nav-item ${view === 'users' ? 'active' : ''}`}
+            aria-current={view === 'users' ? 'page' : undefined}
+            onClick={() => onNavigate('users')}
+          >
+            <Users size={18} />
+            <span>Usuarios</span>
+          </button>
+        )}
       </nav>
       <div className="sidebar-bottom">
         <div className="help-icon">

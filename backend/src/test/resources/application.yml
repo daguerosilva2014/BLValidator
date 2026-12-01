@@ -8,4 +8,7 @@ spring:
       ddl-auto: validate
     open-in-view: false
 blvalidator:
-  demo-client-id: 00000000-0000-0000-0000-000000000001
+  jwt:
+    # Solo para pruebas.
+    secret: clave-de-pruebas-de-al-menos-32-bytes-0123456789
+  frontend-url: http://localhost:5173

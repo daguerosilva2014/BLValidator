@@ -13,7 +13,7 @@ export type Carrier = {
   prefix: string
   templateId: string
 }
-export type View = 'processed' | 'templates' | 'carriers'
+export type View = 'processed' | 'templates' | 'carriers' | 'users'
 
 export type ValidationStatus = 'VALIDATED' | 'REJECTED' | 'ERROR'
 export type ErrorReason =
@@ -49,6 +49,24 @@ export type BlSummary = {
   processedAt: string
   status: ValidationStatus
   errorReason: ErrorReason | null
+}
+
+export type Role = 'ADMIN' | 'USER'
+export type Account = {
+  userId: string
+  email: string
+  role: Role
+  clientId: string
+  clientName: string
+}
+export type AuthSession = { token: string; account: Account }
+export type UserSummary = {
+  id: string
+  email: string
+  role: Role
+  enabled: boolean
+  // Todavía no eligió su contraseña desde la invitación.
+  pending: boolean
 }
 
 export const sectionLabels: Record<Section, string> = {

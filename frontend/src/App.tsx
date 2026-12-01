@@ -1,138 +1,108 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownLeft } from 'lucide-react'
-import { Sidebar } from './components/Sidebar'
-import { TemplatesPage } from './components/TemplatesPage'
-import { CarriersPage } from './components/CarriersPage'
-import { ProcessedBlsPage } from './components/ProcessedBlsPage'
-import { api, errorText } from './api'
-import type { Carrier, Template, View } from './types'
+import { AuthPage } from './components/AuthPage'
+import { ResetPasswordPage } from './components/ResetPasswordPage'
+import { Workspace } from './components/Workspace'
+import { api, errorText, setUnauthorizedHandler } from './api'
+import { clearToken, getToken, saveToken } from './auth'
+import type { Account, AuthSession } from './types'
 
-const viewTitles: Record<View, [string, string]> = {
-  processed: ['Trabajo', 'BL procesados'],
-  templates: ['Configuración', 'Plantillas'],
-  carriers: ['Configuración', 'Navieras'],
+function tokenFromUrl(): string | null {
+  return new URLSearchParams(window.location.search).get('token')
 }
 
 function App() {
-  const [view, setView] = useState<View>('templates')
-  const [templates, setTemplates] = useState<Template[]>([])
-  const [carriers, setCarriers] = useState<Carrier[]>([])
-  const [selectedId, setSelectedId] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const [account, setAccount] = useState<Account | null>(null)
+  const [checkingSession, setCheckingSession] = useState(() => getToken() !== null)
+  const [resetToken, setResetToken] = useState(tokenFromUrl)
+  const [notice, setNotice] = useState('')
+  const [sessionError, setSessionError] = useState('')
 
-  async function reloadTemplates() {
-    const loaded = await api.listTemplates()
-    setTemplates(loaded)
-    setSelectedId((current) =>
-      loaded.some((template) => template.id === current)
-        ? current
-        : (loaded[0]?.id ?? ''),
-    )
-  }
-
-  async function reloadCarriers() {
-    setCarriers(await api.listCarriers())
-  }
-
-  async function loadConfiguration() {
-    setLoading(true)
-    setLoadError('')
-    try {
-      await Promise.all([reloadTemplates(), reloadCarriers()])
-    } catch (exception) {
-      setLoadError(errorText(exception))
-    } finally {
-      setLoading(false)
-    }
+  // Al recargar la página, el token guardado se valida pidiendo los datos de la cuenta.
+  // Un 401 lo borra (lo hace api.ts); un error de conexión no, para no cerrar la sesión sin motivo.
+  function checkSession() {
+    setCheckingSession(true)
+    setSessionError('')
+    api
+      .me()
+      .then(setAccount)
+      .catch((exception) => {
+        if (getToken() !== null) setSessionError(errorText(exception))
+      })
+      .finally(() => setCheckingSession(false))
   }
 
   useEffect(() => {
-    void loadConfiguration()
+    setUnauthorizedHandler(() => {
+      setAccount(null)
+      setNotice('Tu sesión terminó. Iniciá sesión nuevamente.')
+    })
+    if (getToken() !== null) checkSession()
   }, [])
 
-  function openTemplate(id: string) {
-    setSelectedId(id)
-    setView('templates')
+  function signIn(session: AuthSession) {
+    saveToken(session.token)
+    setNotice('')
+    setAccount(session.account)
   }
 
-  const [area, title] = viewTitles[view]
+  function signOut() {
+    clearToken()
+    setAccount(null)
+    setSessionError('')
+    setNotice('Cerraste la sesión.')
+  }
 
-  function renderView() {
-    if (view === 'processed') {
-      return <ProcessedBlsPage />
+  async function signOutEverywhere() {
+    let message = 'Cerraste la sesión en todos los dispositivos.'
+    try {
+      await api.logoutEverywhere()
+    } catch (exception) {
+      message = `Se cerró la sesión en este navegador, pero no en los demás: ${errorText(exception)}`
     }
-    if (loading) {
-      return <p className="muted">Cargando configuración…</p>
-    }
-    if (loadError) {
-      return (
-        <div className="load-error">
-          <p className="error-message">{loadError}</p>
-          <button
-            className="button button-secondary"
-            onClick={() => void loadConfiguration()}
-          >
+    clearToken()
+    setAccount(null)
+    setNotice(message)
+  }
+
+  function finishReset(message: string) {
+    // Se quita el token de la URL para que no quede en el historial ni se reutilice al recargar.
+    window.history.replaceState(null, '', window.location.pathname)
+    setResetToken(null)
+    clearToken()
+    setAccount(null)
+    setNotice(message)
+  }
+
+  if (resetToken) {
+    return <ResetPasswordPage token={resetToken} onDone={finishReset} />
+  }
+  if (checkingSession) {
+    return <p className="muted auth-loading">Cargando…</p>
+  }
+  if (sessionError) {
+    return (
+      <main className="auth-shell">
+        <section className="auth-card panel load-error">
+          <p className="error-message">{sessionError}</p>
+          <button className="button button-secondary" onClick={checkSession}>
             Reintentar
           </button>
-        </div>
-      )
-    }
-    if (view === 'templates') {
-      return (
-        <TemplatesPage
-          templates={templates}
-          onReload={reloadTemplates}
-          carriers={carriers}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          onManageCarriers={() => setView('carriers')}
-        />
-      )
-    }
-    return (
-      <CarriersPage
-        templates={templates}
-        carriers={carriers}
-        onReload={reloadCarriers}
-        onOpenTemplate={openTemplate}
-        onBack={() => setView('templates')}
-      />
+          <button className="text-action" onClick={signOut}>
+            Ir a iniciar sesión
+          </button>
+        </section>
+      </main>
     )
   }
-
+  if (!account) {
+    return <AuthPage onAuthenticated={signIn} notice={notice} />
+  }
   return (
-    <div className="app-shell">
-      <Sidebar view={view} onNavigate={setView} />
-      <main className="main">
-        <header className="topbar">
-          <div className="breadcrumb">
-            <span>{area}</span>
-            <span className="breadcrumb-divider">/</span>
-            <strong>{title}</strong>
-          </div>
-          <div className="topbar-right">
-            <span className="demo-pill">
-              <span className="demo-dot" /> Empresa demo
-            </span>
-            <span className="avatar" aria-label="Empresa demo">
-              E
-            </span>
-          </div>
-        </header>
-        <div className="content">
-          {renderView()}
-          {view !== 'processed' && (
-            <div className="page-note">
-              <ArrowDownLeft size={15} />
-              <span>
-                Revisá tus instrucciones antes de comenzar a validar documentos.
-              </span>
-            </div>
-          )}
-        </div>
-      </main>
-    </div>
+    <Workspace
+      account={account}
+      onSignOut={signOut}
+      onSignOutEverywhere={signOutEverywhere}
+    />
   )
 }
 

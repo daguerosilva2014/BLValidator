@@ -1,3 +1,0 @@
-# Perfil de desarrollo: sin autenticación, todas las solicitudes usan esta empresa demo.
-blvalidator:
-  demo-client-id: 00000000-0000-0000-0000-000000000001

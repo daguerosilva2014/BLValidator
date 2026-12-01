@@ -1,22 +1,4 @@
-import { BookOpen, Check } from 'lucide-react'
-
-export function DemoBanner() {
-  return (
-    <div className="demo-banner">
-      <div className="demo-banner-icon">
-        <BookOpen size={17} />
-      </div>
-      <div>
-        <strong>Empresa demo</strong>
-        <span>
-          {' '}
-          Todavía no hay inicio de sesión: los datos se guardan en el servidor
-          para una empresa de ejemplo.
-        </span>
-      </div>
-    </div>
-  )
-}
+import { Check } from 'lucide-react'
 
 export function Feedback({ error, notice }: { error: string; notice: string }) {
   return (

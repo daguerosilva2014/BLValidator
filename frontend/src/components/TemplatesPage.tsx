@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { sectionLabels } from '../types'
 import type { Carrier, Field, Section, Template } from '../types'
-import { DemoBanner, Feedback } from './Feedback'
+import { Feedback } from './Feedback'
 import { api, errorText } from '../api'
 
 type Props = {
@@ -159,7 +159,6 @@ export function TemplatesPage({
           <Plus size={17} /> Nueva plantilla
         </button>
       </div>
-      <DemoBanner />
       <Feedback error={error} notice={notice} />
       <div className="template-layout">
         <section

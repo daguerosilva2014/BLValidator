@@ -3,7 +3,7 @@ package com.blvalidator.template;
 import java.util.List;
 import java.util.UUID;
 
-import com.blvalidator.client.CurrentClient;
+import com.blvalidator.auth.CurrentUser;
 import com.blvalidator.validation.DocumentSection;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -20,16 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/templates")
 public class TemplateController {
     private final TemplateService templates;
-    private final CurrentClient currentClient;
+    private final CurrentUser currentUser;
 
-    public TemplateController(TemplateService templates, CurrentClient currentClient) {
+    public TemplateController(TemplateService templates, CurrentUser currentUser) {
         this.templates = templates;
-        this.currentClient = currentClient;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
     public List<TemplateResponse> list() {
-        return templates.list(currentClient.id()).stream()
+        return templates.list(currentUser.clientId()).stream()
                 .map(details -> TemplateResponse.from(details.template(), details.fields()))
                 .toList();
     }
@@ -37,27 +37,27 @@ public class TemplateController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TemplateResponse create(@RequestBody CreateTemplateRequest request) {
-        return TemplateResponse.from(templates.create(currentClient.id(), request.name()), List.of());
+        return TemplateResponse.from(templates.create(currentUser.clientId(), request.name()), List.of());
     }
 
     @PostMapping("/{templateId}/fields")
     @ResponseStatus(HttpStatus.CREATED)
     public FieldResponse addField(@PathVariable UUID templateId, @RequestBody FieldRequest request) {
-        return FieldResponse.from(templates.addField(currentClient.id(), templateId,
+        return FieldResponse.from(templates.addField(currentUser.clientId(), templateId,
                 request.section(), request.name(), request.expectedValue()));
     }
 
     @PutMapping("/{templateId}/fields/{fieldId}")
     public FieldResponse updateField(@PathVariable UUID templateId, @PathVariable UUID fieldId,
                                      @RequestBody FieldRequest request) {
-        return FieldResponse.from(templates.updateField(currentClient.id(), templateId, fieldId,
+        return FieldResponse.from(templates.updateField(currentUser.clientId(), templateId, fieldId,
                 request.section(), request.name(), request.expectedValue()));
     }
 
     @DeleteMapping("/{templateId}/fields/{fieldId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteField(@PathVariable UUID templateId, @PathVariable UUID fieldId) {
-        templates.deleteField(currentClient.id(), templateId, fieldId);
+        templates.deleteField(currentUser.clientId(), templateId, fieldId);
     }
 
     public record CreateTemplateRequest(String name) {

@@ -3,8 +3,9 @@ package com.blvalidator.carrier;
 import java.util.List;
 import java.util.UUID;
 
-import com.blvalidator.client.CurrentClient;
+import com.blvalidator.auth.CurrentUser;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,28 +19,30 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/carriers")
 public class CarrierController {
     private final CarrierService carriers;
-    private final CurrentClient currentClient;
+    private final CurrentUser currentUser;
 
-    public CarrierController(CarrierService carriers, CurrentClient currentClient) {
+    public CarrierController(CarrierService carriers, CurrentUser currentUser) {
         this.carriers = carriers;
-        this.currentClient = currentClient;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
     public List<CarrierResponse> list() {
-        return carriers.list(currentClient.id()).stream().map(CarrierResponse::from).toList();
+        return carriers.list(currentUser.clientId()).stream().map(CarrierResponse::from).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('ADMIN')")
     public CarrierResponse create(@RequestBody CarrierRequest request) {
-        return CarrierResponse.from(carriers.create(currentClient.id(), request.templateId(),
+        return CarrierResponse.from(carriers.create(currentUser.clientId(), request.templateId(),
                 request.name(), request.prefix()));
     }
 
     @PutMapping("/{carrierId}")
+    @PreAuthorize("hasRole('ADMIN')")
     public CarrierResponse update(@PathVariable UUID carrierId, @RequestBody CarrierRequest request) {
-        return CarrierResponse.from(carriers.update(currentClient.id(), carrierId, request.templateId(),
+        return CarrierResponse.from(carriers.update(currentUser.clientId(), carrierId, request.templateId(),
                 request.name(), request.prefix()));
     }
 

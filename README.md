@@ -1,8 +1,8 @@
 # BLValidator
 
-Proyecto en desarrollo para validar Master Bills of Lading. Desde la interfaz web se configuran plantillas (campos esperados del Consignee y de Description of goods) y navieras (prefijo del número de BL), y se sube un BL en PDF: un modelo con visión (Gemini) lee el número y los campos, el backend los compara con la plantilla de la naviera y guarda el resultado y su historial en PostgreSQL.
+Proyecto en desarrollo para validar Master Bills of Lading. Cada empresa se registra con su primer administrador e invita a su equipo; los datos de una empresa nunca son visibles para otra. Desde la interfaz web se configuran plantillas (campos esperados del Consignee y de Description of goods) y navieras (prefijo del número de BL), y se sube un BL en PDF: un modelo con visión (Gemini) lee el número y los campos, el backend los compara con la plantilla de la naviera y guarda el resultado y su historial en PostgreSQL.
 
-**Limitaciones actuales:** no hay inicio de sesión (todo se guarda para una empresa demo, solo con el perfil `dev`), el PDF no se almacena, no hay reproceso ni aprobación manual, el historial no se elimina automáticamente y la lectura con Gemini todavía no se verificó con documentos reales.
+**Limitaciones actuales:** no hay envío de correos (los enlaces de invitación y recuperación aparecen en el log del backend, solo con el perfil `dev`), no hay auditoría, el límite de intentos vive en memoria, el PDF no se almacena, no hay reproceso ni aprobación manual, el historial no se elimina automáticamente y la lectura con Gemini todavía no se verificó con documentos reales.
 
 ## Ejecutar en desarrollo
 
@@ -16,7 +16,11 @@ DB_USERNAME=blvalidator
 DB_PASSWORD=una-clave-local
 DB_PORT=5432
 DB_URL=jdbc:postgresql://localhost:5432/blvalidator
+JWT_SECRET=una-clave-aleatoria-de-al-menos-32-bytes
+FRONTEND_URL=http://localhost:5173
 ```
+
+`JWT_SECRET` firma las sesiones: generala con `openssl rand -base64 48` y no la compartas. Cambiarla invalida todas las sesiones abiertas.
 
 Si el puerto 5432 ya lo usa otro PostgreSQL, cambiá `DB_PORT` y el puerto de `DB_URL` (por ejemplo, 5435). La contraseña se fija al crear el volumen la primera vez; si la cambiás después, hay que recrear el volumen (`docker compose down -v`, que **borra los datos**).
 
@@ -29,7 +33,7 @@ cd backend
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-El perfil `dev` crea la empresa demo al arrancar. Sin ese perfil la aplicación no inicia, porque todavía no hay autenticación que indique la empresa. Flyway aplica las migraciones de `backend/src/main/resources/db/migration/`; Hibernate valida el esquema y no lo modifica.
+El perfil `dev` activa el notificador de desarrollo, que escribe en el log los enlaces de invitación y recuperación de contraseña (`[SOLO DESARROLLO] ...`). Sin ese perfil la aplicación no inicia, porque todavía no hay otra forma de entregar esos enlaces. Flyway aplica las migraciones de `backend/src/main/resources/db/migration/`; Hibernate valida el esquema y no lo modifica.
 
 **3. Frontend** (en otra terminal):
 
@@ -41,7 +45,9 @@ npm run dev
 
 Abrí la dirección que muestra Vite. En desarrollo, Vite reenvía `/api` al backend en `localhost:8080`, por lo que no hace falta configurar CORS.
 
-**Prueba completa sugerida:** crear una plantilla con al menos un campo con valor esperado, crear una naviera cuyo prefijo coincida con el número del BL de prueba, ir a **BL procesados**, subir el PDF y revisar el detalle por campo. Sin `GEMINI_API_KEY`, el BL queda en `ERROR` con la causa "Falló el servicio de lectura", lo que permite probar el flujo sin consumir la API.
+**Prueba completa sugerida:** crear una empresa desde **Crear una empresa**, crear una plantilla con al menos un campo con valor esperado, crear una naviera cuyo prefijo coincida con el número del BL de prueba, ir a **BL procesados**, subir el PDF y revisar el detalle por campo. Sin `GEMINI_API_KEY`, el BL queda en `ERROR` con la causa "Falló el servicio de lectura", lo que permite probar el flujo sin consumir la API.
+
+**Usuarios y permisos:** el ADMIN invita usuarios desde **Usuarios**; la persona elige su contraseña con el enlace (en desarrollo, copialo del log del backend). Un `USER` puede ver todo, crear plantillas, editar sus campos y procesar BL; solo el `ADMIN` crea o edita navieras y administra usuarios. Las sesiones duran 8 horas; **Cerrar sesión en todos los dispositivos**, cambiar la contraseña o deshabilitar al usuario invalidan los tokens anteriores. Tras 5 ingresos fallidos en 15 minutos para el mismo email e IP, el login responde 429.
 
 ## Pruebas
 
@@ -50,14 +56,18 @@ Abrí la dirección que muestra Vite. En desarrollo, Vite reenvía `/api` al bac
 
 ## API
 
-Base `/api/v1`. Los errores devuelven `{ "message": "..." }` con 400 (datos inválidos), 404 (inexistente o de otra empresa), 409 (conflicto) o 413 (archivo de más de 20 MB).
+Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authorization: Bearer <token>`. Los errores devuelven `{ "message": "..." }` con 400 (datos inválidos), 401 (sin sesión válida o credenciales incorrectas), 403 (rol insuficiente), 404 (inexistente o de otra empresa), 409 (conflicto), 413 (archivo de más de 20 MB) o 429 (demasiados intentos).
 
 | Método y ruta | Uso |
 |---|---|
+| `POST /auth/register`, `POST /auth/login` | Públicas: crear empresa con su ADMIN / iniciar sesión; devuelven `{ token, account }` |
+| `POST /auth/password-recovery`, `POST /auth/password-reset` | Públicas: pedir enlace (siempre 204) / elegir contraseña con el enlace (también acepta invitaciones) |
+| `GET /auth/me`, `POST /auth/logout-all` | Cuenta actual / invalidar todas las sesiones propias |
+| `GET/POST /users`, `PUT /users/{id}/status` | Solo ADMIN: listar, invitar y habilitar o deshabilitar usuarios |
 | `GET/POST /templates` | Listar plantillas con sus campos / crear plantilla |
 | `POST /templates/{id}/fields` | Agregar campo |
 | `PUT/DELETE /templates/{id}/fields/{fieldId}` | Editar / borrar campo |
-| `GET/POST /carriers`, `PUT /carriers/{id}` | Listar, crear y editar navieras |
+| `GET/POST /carriers`, `PUT /carriers/{id}` | Listar navieras; crear y editar solo ADMIN |
 | `POST /processed-bls` | Subir un PDF (multipart, campo `file`) y procesarlo |
 | `GET /processed-bls`, `GET /processed-bls/{id}` | Historial y detalle de un BL |
 
@@ -65,7 +75,7 @@ Base `/api/v1`. Los errores devuelven `{ "message": "..." }` con 400 (datos inv�
 
 El proyecto Maven está en `backend/pom.xml`, no en la carpeta raíz. Si abriste la raíz y IntelliJ no reconoce las clases ni muestra las opciones de ejecución, abre `backend/pom.xml` desde el panel Project y selecciona **Add as Maven Project** (o **Load Maven Project**). Espera a que termine la importación. También puedes abrir directamente la carpeta `backend` como proyecto.
 
-En **File → Project Structure → Project**, selecciona un JDK 21. Si no aparece, agrégalo desde su directorio de instalación. Para ejecutar una prueba, abre una clase de `backend/src/test/java` y usa el icono verde junto a la clase o al método. La aplicación se inicia desde `BlValidatorApplication`, pero necesita PostgreSQL, las variables `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` y `GEMINI_API_KEY` en **Environment variables**, y el perfil `dev` en **Active profiles**.
+En **File → Project Structure → Project**, selecciona un JDK 21. Si no aparece, agrégalo desde su directorio de instalación. Para ejecutar una prueba, abre una clase de `backend/src/test/java` y usa el icono verde junto a la clase o al método. La aplicación se inicia desde `BlValidatorApplication`, pero necesita PostgreSQL, las variables `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` y `GEMINI_API_KEY` en **Environment variables**, y el perfil `dev` en **Active profiles**.
 
 En un mapa de teclas estándar, pulsar **Shift dos veces** abre Search Everywhere; para ejecutar la acción que corresponda al contexto se usa el icono verde o el menú contextual. Los atajos pueden cambiar según el mapa de teclas configurado.
 

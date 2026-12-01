@@ -10,7 +10,7 @@ import type {
   FieldResult,
   ValidationStatus,
 } from '../types'
-import { DemoBanner, Feedback } from './Feedback'
+import { Feedback } from './Feedback'
 
 const statusLabels: Record<ValidationStatus, string> = {
   VALIDATED: 'Validado',
@@ -116,7 +116,6 @@ export function ProcessedBlsPage() {
           <p>Subí un BL en PDF para compararlo con la plantilla de su naviera.</p>
         </div>
       </div>
-      <DemoBanner />
       <Feedback error={error} notice={notice} />
 
       <form className="panel upload-panel" onSubmit={upload}>

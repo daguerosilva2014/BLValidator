@@ -2,6 +2,7 @@ package com.blvalidator.api;
 
 import static com.blvalidator.validation.DocumentSection.CONSIGNEE;
 import static org.mockito.ArgumentMatchers.any;
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,10 +14,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
+import com.blvalidator.auth.Role;
+import com.blvalidator.auth.TestAccounts;
 import com.blvalidator.carrier.CarrierService;
-import com.blvalidator.client.Client;
-import com.blvalidator.client.ClientRepository;
-import com.blvalidator.client.CurrentClient;
 import com.blvalidator.reading.BlDocumentReader;
 import com.blvalidator.reading.DocumentReadingException;
 import com.blvalidator.reading.FieldReading;
@@ -44,23 +44,23 @@ class ProcessedBlApiTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
-    @Autowired private ClientRepository clients;
-    @Autowired private CurrentClient currentClient;
+    @Autowired private TestAccounts accounts;
     @Autowired private TemplateService templates;
     @Autowired private CarrierService carriers;
     // Reemplaza al lector de Gemini: el test no llama a ningún servicio externo.
     @MockBean private BlDocumentReader reader;
 
     private TemplateField field;
+    private String user;
 
     @BeforeEach
-    void configureDemoClient() {
-        if (!clients.existsById(currentClient.id())) {
-            clients.save(new Client(currentClient.id(), "Empresa demo"));
-        }
-        Template template = templates.create(currentClient.id(), "Plantilla");
-        field = templates.addField(currentClient.id(), template.getId(), CONSIGNEE, "Nombre", "Empresa ejemplo");
-        carriers.create(currentClient.id(), template.getId(), "Naviera", "TSTQ");
+    void configureCompany() {
+        TestAccounts.Account account = accounts.newCompany(Role.USER);
+        user = account.bearer();
+        UUID clientId = account.client().getId();
+        Template template = templates.create(clientId, "Plantilla");
+        field = templates.addField(clientId, template.getId(), CONSIGNEE, "Nombre", "Empresa ejemplo");
+        carriers.create(clientId, template.getId(), "Naviera", "TSTQ");
     }
 
     @Test
@@ -69,7 +69,7 @@ class ProcessedBlApiTest {
         when(reader.readFields(any(), any())).thenReturn(List.of(
                 new FieldReading(field.getId(), new ReadValue(ReadingStatus.FOUND, "Empresa Ejemplo"))));
 
-        String response = mvc.perform(multipart("/api/v1/processed-bls").file(pdf(PDF)))
+        String response = mvc.perform(multipart("/api/v1/processed-bls").file(pdf(PDF)).header(AUTHORIZATION, user))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.blNumber").value("TSTQ123"))
                 .andExpect(jsonPath("$.attempts[0].status").value("VALIDATED"))
@@ -79,11 +79,11 @@ class ProcessedBlApiTest {
                 .andReturn().getResponse().getContentAsString();
         String blId = mapper.readTree(response).path("blId").asText();
 
-        mvc.perform(get("/api/v1/processed-bls"))
+        mvc.perform(get("/api/v1/processed-bls").header(AUTHORIZATION, user))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].blId").value(blId))
                 .andExpect(jsonPath("$[0].status").value("VALIDATED"));
-        mvc.perform(get("/api/v1/processed-bls/" + blId))
+        mvc.perform(get("/api/v1/processed-bls/" + blId).header(AUTHORIZATION, user))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.blNumber").value("TSTQ123"));
     }
@@ -92,7 +92,7 @@ class ProcessedBlApiTest {
     void aProviderFailureIsReturnedAsARecordedError() throws Exception {
         when(reader.readBlNumber(any())).thenThrow(new DocumentReadingException("No se pudo completar la solicitud"));
 
-        mvc.perform(multipart("/api/v1/processed-bls").file(pdf(PDF)))
+        mvc.perform(multipart("/api/v1/processed-bls").file(pdf(PDF)).header(AUTHORIZATION, user))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.attempts[0].status").value("ERROR"))
                 .andExpect(jsonPath("$.attempts[0].errorReason").value("READING_SERVICE_FAILED"));
@@ -101,17 +101,17 @@ class ProcessedBlApiTest {
     @Test
     void rejectsFilesThatAreNotPdfOrAreMissing() throws Exception {
         mvc.perform(multipart("/api/v1/processed-bls")
-                        .file(pdf("no soy un pdf".getBytes(StandardCharsets.UTF_8))))
+                        .file(pdf("no soy un pdf".getBytes(StandardCharsets.UTF_8))).header(AUTHORIZATION, user))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("El archivo no es un PDF"));
-        mvc.perform(multipart("/api/v1/processed-bls"))
+        mvc.perform(multipart("/api/v1/processed-bls").header(AUTHORIZATION, user))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(reader);
     }
 
     @Test
     void anUnknownBlIsNotFound() throws Exception {
-        mvc.perform(get("/api/v1/processed-bls/" + UUID.randomUUID()))
+        mvc.perform(get("/api/v1/processed-bls/" + UUID.randomUUID()).header(AUTHORIZATION, user))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("El BL no está disponible"));
     }

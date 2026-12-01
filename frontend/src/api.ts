@@ -1,15 +1,27 @@
+import { clearToken, getToken } from './auth'
 import type {
+  Account,
+  AuthSession,
   BlHistory,
   BlSummary,
   Carrier,
   Field,
+  Role,
   Section,
   Template,
+  UserSummary,
 } from './types'
 
 const BASE_URL = '/api/v1'
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
 
 export type FieldInput = {
   section: Section
@@ -18,18 +30,33 @@ export type FieldInput = {
 }
 export type CarrierInput = { name: string; prefix: string; templateId: string }
 
-// Toda llamada pasa por acá: así los errores del backend ({ message }) se muestran igual en toda la interfaz.
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+let onUnauthorized: () => void = () => {}
+
+/** App registra acá qué hacer cuando el backend rechaza la sesión (token vencido o invalidado). */
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler
+}
+
+// Toda llamada pasa por acá: agrega el token y muestra igual los errores del backend ({ message }).
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken()
+  const headers = new Headers(init.headers)
+  if (token) headers.set('Authorization', `Bearer ${token}`)
   let response: Response
   try {
-    response = await fetch(BASE_URL + path, init)
+    response = await fetch(BASE_URL + path, { ...init, headers })
   } catch {
     throw new ApiError(
       'No se pudo conectar con el servidor. Verificá que el backend esté en ejecución.',
+      0,
     )
   }
+  if (response.status === 401 && token) {
+    clearToken()
+    onUnauthorized()
+  }
   if (!response.ok) {
-    throw new ApiError(await errorMessage(response))
+    throw new ApiError(await errorMessage(response), response.status)
   }
   if (response.status === 204) {
     return undefined as T
@@ -42,7 +69,10 @@ async function errorMessage(response: Response): Promise<string> {
     const body = await response.json()
     if (typeof body?.message === 'string') return body.message
   } catch {
-    // El cuerpo no es JSON: por ejemplo, el proxy de Vite sin backend.
+    // El cuerpo no es JSON: por ejemplo, el proxy de Vite cuando el backend está apagado.
+  }
+  if (response.status >= 500) {
+    return 'El servidor no responde. Verificá que el backend esté en ejecución.'
   }
   return 'No se pudo completar la operación. Intentá nuevamente.'
 }
@@ -56,6 +86,28 @@ function sendJson<T>(method: string, path: string, body: unknown): Promise<T> {
 }
 
 export const api = {
+  register: (companyName: string, email: string, password: string) =>
+    sendJson<AuthSession>('POST', '/auth/register', {
+      companyName,
+      email,
+      password,
+    }),
+  login: (email: string, password: string) =>
+    sendJson<AuthSession>('POST', '/auth/login', { email, password }),
+  me: () => request<Account>('/auth/me'),
+  logoutEverywhere: () =>
+    request<void>('/auth/logout-all', { method: 'POST' }),
+  requestPasswordReset: (email: string) =>
+    sendJson<void>('POST', '/auth/password-recovery', { email }),
+  resetPassword: (token: string, password: string) =>
+    sendJson<void>('POST', '/auth/password-reset', { token, password }),
+
+  listUsers: () => request<UserSummary[]>('/users'),
+  inviteUser: (email: string, role: Role) =>
+    sendJson<UserSummary>('POST', '/users', { email, role }),
+  setUserEnabled: (id: string, enabled: boolean) =>
+    sendJson<UserSummary>('PUT', `/users/${id}/status`, { enabled }),
+
   listTemplates: () => request<Template[]>('/templates'),
   createTemplate: (name: string) =>
     sendJson<Template>('POST', '/templates', { name }),

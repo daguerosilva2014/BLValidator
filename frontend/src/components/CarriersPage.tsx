@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Plus, Ship, X } from 'lucide-react'
 import type { Carrier, Template } from '../types'
-import { DemoBanner, Feedback } from './Feedback'
+import { Feedback } from './Feedback'
 import { api, errorText } from '../api'
 
 type Props = {
@@ -11,6 +11,8 @@ type Props = {
   onReload: () => Promise<void>
   onOpenTemplate: (id: string) => void
   onBack: () => void
+  // Solo un ADMIN crea y edita navieras; el backend lo exige igual con 403.
+  canManage: boolean
 }
 
 export function CarriersPage({
@@ -19,6 +21,7 @@ export function CarriersPage({
   onReload,
   onOpenTemplate,
   onBack,
+  canManage,
 }: Props) {
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -74,12 +77,21 @@ export function CarriersPage({
           <h1>Navieras</h1>
           <p>Asociá cada naviera a su prefijo y plantilla.</p>
         </div>
-        <button className="button button-primary" onClick={() => startForm()}>
-          <Plus size={17} /> Nueva naviera
-        </button>
+        {canManage && (
+          <button
+            className="button button-primary"
+            onClick={() => startForm()}
+          >
+            <Plus size={17} /> Nueva naviera
+          </button>
+        )}
       </div>
-      <DemoBanner />
       <Feedback error={error} notice={notice} />
+      {!canManage && (
+        <p className="muted">
+          Solo un administrador puede crear o editar navieras.
+        </p>
+      )}
       <section className="carriers-panel panel" aria-label="Lista de navieras">
         <div className="panel-header carriers-header">
           <div>
@@ -204,12 +216,14 @@ export function CarriersPage({
                   </td>
                   <td>
                     <div className="table-actions">
-                      <button
-                        className="table-link"
-                        onClick={() => startForm(carrier)}
-                      >
-                        Editar
-                      </button>
+                      {canManage && (
+                        <button
+                          className="table-link"
+                          onClick={() => startForm(carrier)}
+                        >
+                          Editar
+                        </button>
+                      )}
                       <button
                         className="table-link"
                         onClick={() => onOpenTemplate(carrier.templateId)}
