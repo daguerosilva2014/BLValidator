@@ -15,6 +15,8 @@
     <description>Backend de validación de Master Bills of Lading</description>
     <properties>
         <java.version>21</java.version>
+        <!-- Spring Boot 3.3 trae Testcontainers 1.19, que usa una API de Docker que Docker 29 ya no acepta. -->
+        <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
     <dependencies>
         <dependency>
@@ -48,9 +50,9 @@
             <scope>runtime</scope>
         </dependency>
         <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>2.3.232</version>
+            <!-- Los tests corren contra PostgreSQL 16 real en Docker (ver ADR 0004). -->
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

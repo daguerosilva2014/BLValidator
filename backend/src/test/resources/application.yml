@@ -1,8 +1,9 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:blvalidator;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
-    username: sa
-    password: ""
+    # Testcontainers levanta un PostgreSQL 16 en Docker al abrir la primera conexión.
+    # TC_DAEMON=true lo mantiene vivo y compartido durante toda la ejecución de los tests.
+    url: jdbc:tc:postgresql:16:///blvalidator?TC_DAEMON=true
+    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
   jpa:
     hibernate:
       ddl-auto: validate

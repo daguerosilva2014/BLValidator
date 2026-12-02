@@ -1,5 +1,7 @@
 # BLValidator
 
+[![CI](https://github.com/daguerosilva2014/BLValidator/actions/workflows/ci.yml/badge.svg)](https://github.com/daguerosilva2014/BLValidator/actions/workflows/ci.yml)
+
 Proyecto en desarrollo para validar Master Bills of Lading. Cada empresa se registra con su primer administrador e invita a su equipo; los datos de una empresa nunca son visibles para otra. Desde la interfaz web se configuran plantillas (campos esperados del Consignee y de Description of goods) y navieras (prefijo del número de BL), y se sube un BL en PDF: un modelo con visión (Gemini) lee el número y los campos, el backend los compara con la plantilla de la naviera y guarda el resultado y su historial en PostgreSQL.
 
 **Limitaciones actuales:** no hay envío de correos (los enlaces de invitación y recuperación aparecen en el log del backend, solo con el perfil `dev`), no hay auditoría general (solo se registra quién subió, reprocesó o aprobó cada intento), el límite de intentos vive en memoria, el historial de resultados no se elimina automáticamente (solo los PDF, a los 7 días) y la lectura con Gemini todavía no se verificó con documentos reales.
@@ -53,8 +55,9 @@ Abrí la dirección que muestra Vite. En desarrollo, Vite reenvía `/api` al bac
 
 ## Pruebas
 
-- Backend: `cd backend && mvn test`. Usa H2 en memoria y un lector simulado; no necesita PostgreSQL ni clave de Gemini. Incluye pruebas de servicios y de la API con MockMvc.
+- Backend: `cd backend && mvn test`. **Necesita Docker en ejecución:** Testcontainers levanta un PostgreSQL 16 temporal (no usa el de `compose.yaml` ni tus datos) y lo borra al terminar. Usa un lector simulado, así que no necesita clave de Gemini. Incluye pruebas de servicios, de concurrencia y de la API con MockMvc.
 - Frontend: `cd frontend && npm test && npm run build`. Las pruebas simulan la API con un `fetch` falso.
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) corre las dos suites en cada push y pull request a `master`.
 
 ## API
 
