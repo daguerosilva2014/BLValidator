@@ -68,7 +68,8 @@ function attempt(overrides: Partial<Attempt> = {}): Attempt {
 async function fakeFetch(input: string, init: RequestInit = {}) {
   if (backend.down) throw new TypeError('Failed to fetch')
   const method = init.method ?? 'GET'
-  const path = input.replace('/api/v1', '')
+  const url = new URL(input.replace('/api/v1', ''), 'http://localhost')
+  const path = url.pathname
   const body =
     typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   let match: RegExpMatchArray | null
@@ -76,13 +77,13 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
   if (!PUBLIC_PATHS.includes(path)) {
     const token = new Headers(init.headers).get('Authorization')?.replace('Bearer ', '')
     if (!token || !backend.sessions[token]) {
-      return json(401, { message: 'La sesión no es válida o venció. Iniciá sesión nuevamente.' })
+      return json(401, { detail: 'La sesión no es válida o venció. Iniciá sesión nuevamente.' })
     }
   }
   if (method === 'POST' && path === '/auth/login') {
     const account = [admin, operator].find((a) => a.email === body.email)
     if (!account || body.password !== 'contraseña-correcta') {
-      return json(401, { message: 'El email o la contraseña son incorrectos' })
+      return json(401, { detail: 'El email o la contraseña son incorrectos' })
     }
     backend.sessions[`token-${account.userId}`] = account
     return json(200, { token: `token-${account.userId}`, account })
@@ -96,7 +97,7 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
   if (method === 'POST' && path === '/auth/password-reset') {
     return body.token === 'enlace-valido'
       ? json(204)
-      : json(400, { message: 'El enlace no es válido o venció' })
+      : json(400, { detail: 'El enlace no es válido o venció' })
   }
   if (method === 'GET' && path === '/auth/me') {
     const token = new Headers(init.headers).get('Authorization')!.replace('Bearer ', '')
@@ -117,7 +118,7 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
   }
   if ((match = path.match(/^\/templates\/([^/]+)\/fields(?:\/([^/]+))?$/))) {
     const template = backend.templates.find((t) => t.id === match![1])
-    if (!template) return json(404, { message: 'La plantilla no está disponible' })
+    if (!template) return json(404, { detail: 'La plantilla no está disponible' })
     if (method === 'POST') {
       const field = { id: `f${++nextId}`, ...body }
       template.fields.push(field)
@@ -143,7 +144,7 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
         (c.prefix.startsWith(prefix) || prefix.startsWith(c.prefix)),
     )
     if (overlaps) {
-      return json(400, { message: 'El prefijo ya existe o se superpone con otro' })
+      return json(400, { detail: 'El prefijo ya existe o se superpone con otro' })
     }
     const carrier = { id: match[1] ?? `c${++nextId}`, ...body, prefix }
     backend.carriers = match[1]
@@ -152,19 +153,25 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
     return json(match[1] ? 200 : 201, carrier)
   }
   if (method === 'GET' && path === '/processed-bls') {
-    return json(
-      200,
-      backend.bls.map((bl) => {
-        const latest = bl.attempts.at(-1)!
-        return {
-          blId: bl.blId,
-          blNumber: bl.blNumber,
-          processedAt: latest.createdAt,
-          status: latest.status,
-          errorReason: latest.errorReason,
-        }
-      }),
-    )
+    const page = Number(url.searchParams.get('page') ?? 0)
+    const size = Number(url.searchParams.get('size') ?? 20)
+    const summaries = backend.bls.map((bl) => {
+      const latest = bl.attempts.at(-1)!
+      return {
+        blId: bl.blId,
+        blNumber: bl.blNumber,
+        processedAt: latest.createdAt,
+        status: latest.status,
+        errorReason: latest.errorReason,
+      }
+    })
+    return json(200, {
+      items: summaries.slice(page * size, (page + 1) * size),
+      page,
+      size,
+      totalItems: summaries.length,
+      totalPages: Math.ceil(summaries.length / size),
+    })
   }
   if (method === 'POST' && path === '/processed-bls') {
     backend.bls.push(backend.uploadResult!)
@@ -172,22 +179,22 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
   }
   if ((match = path.match(/^\/processed-bls\/([^/]+)\/(reprocess|approve|document)$/))) {
     const bl = backend.bls.find((b) => b.blId === match![1])
-    if (!bl) return json(404, { message: 'El BL no está disponible' })
+    if (!bl) return json(404, { detail: 'El BL no está disponible' })
     const latest = bl.attempts.at(-1)!
     if (match[2] === 'document') {
       return bl.documentAvailable
         ? Promise.resolve(new Response(new Blob(['%PDF-1.4']), { status: 200 }))
-        : json(404, { message: 'El documento no está disponible' })
+        : json(404, { detail: 'El documento no está disponible' })
     }
     if (match[2] === 'reprocess') {
       if (latest.status !== 'ERROR') {
-        return json(409, { message: 'Solo se puede reprocesar un BL en ERROR' })
+        return json(409, { detail: 'Solo se puede reprocesar un BL en ERROR' })
       }
       bl.attempts.push(attempt({ id: `a${++nextId}`, createdByEmail: admin.email }))
       return json(200, bl)
     }
     if (latest.errorReason !== 'DOCUMENT_UNREADABLE') {
-      return json(409, { message: 'Solo se puede aprobar manualmente un BL con documento ilegible' })
+      return json(409, { detail: 'Solo se puede aprobar manualmente un BL con documento ilegible' })
     }
     bl.attempts.push(
       attempt({ id: `a${++nextId}`, createdByEmail: admin.email, approvedManually: true }),
@@ -196,7 +203,7 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
   }
   if ((match = path.match(/^\/processed-bls\/([^/]+)$/))) {
     const bl = backend.bls.find((b) => b.blId === match![1])
-    return bl ? json(200, bl) : json(404, { message: 'El BL no está disponible' })
+    return bl ? json(200, bl) : json(404, { detail: 'El BL no está disponible' })
   }
   return json(500)
 }
@@ -546,6 +553,31 @@ describe('BL procesados', () => {
       (within(detail).getByRole('button', { name: /Reprocesar/ }) as HTMLButtonElement).disabled,
     ).toBe(true)
     expect(within(detail).getByText(/El PDF ya no está disponible/)).toBeTruthy()
+  })
+
+  it('pagina el historial con Anterior y Siguiente', async () => {
+    backend.bls = Array.from({ length: 25 }, (_, i) => ({
+      blId: `bl-p${i}`,
+      blNumber: `PAG${String(i).padStart(3, '0')}`,
+      attempts: [attempt({ id: `ap${i}` })],
+      documentAvailable: true,
+    }))
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
+    const list = await screen.findByRole('region', { name: 'Lista de BL procesados' })
+    expect(await within(list).findByText('PAG000')).toBeTruthy()
+    expect(within(list).getByText('Página 1 de 2 · 25 BL')).toBeTruthy()
+    const previous = within(list).getByRole('button', { name: 'Anterior' }) as HTMLButtonElement
+    expect(previous.disabled).toBe(true)
+
+    fireEvent.click(within(list).getByRole('button', { name: 'Siguiente' }))
+
+    expect(await within(list).findByText('PAG020')).toBeTruthy()
+    expect(within(list).queryByText('PAG000')).toBeNull()
+    expect(within(list).getByText('Página 2 de 2 · 25 BL')).toBeTruthy()
+    expect(
+      (within(list).getByRole('button', { name: 'Siguiente' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
   })
 })
 

@@ -61,7 +61,7 @@ Abrí la dirección que muestra Vite. En desarrollo, Vite reenvía `/api` al bac
 
 ## API
 
-Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authorization: Bearer <token>`. Los errores devuelven `{ "message": "..." }` con 400 (datos inválidos), 401 (sin sesión válida o credenciales incorrectas), 403 (rol insuficiente), 404 (inexistente o de otra empresa), 409 (conflicto), 413 (archivo de más de 20 MB) o 429 (demasiados intentos).
+Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authorization: Bearer <token>`. Los errores siguen el estándar RFC 9457 (*Problem Details*): `Content-Type: application/problem+json` y un cuerpo `{ "type", "title", "status", "detail", "instance" }`, donde `detail` es el mensaje para la persona. Códigos: 400 (datos inválidos), 401 (sin sesión válida o credenciales incorrectas), 403 (rol insuficiente), 404 (inexistente o de otra empresa), 409 (conflicto), 413 (archivo de más de 20 MB) o 429 (demasiados intentos).
 
 | Método y ruta | Uso |
 |---|---|
@@ -74,7 +74,8 @@ Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authoriza
 | `PUT/DELETE /templates/{id}/fields/{fieldId}` | Editar / borrar campo |
 | `GET/POST /carriers`, `PUT /carriers/{id}` | Listar navieras; crear y editar solo ADMIN |
 | `POST /processed-bls` | Subir un PDF (multipart, campo `file`) y procesarlo |
-| `GET /processed-bls`, `GET /processed-bls/{id}` | Historial (último intento de cada BL) y detalle con todos los intentos |
+| `GET /processed-bls?page=0&size=20` | Historial paginado: el último intento de cada BL, el más reciente primero. Devuelve `{ items, page, size, totalItems, totalPages }`; `size` va de 1 a 100 |
+| `GET /processed-bls/{id}` | Detalle de un BL con todos sus intentos |
 | `POST /processed-bls/{id}/reprocess` | Volver a leer y validar el PDF guardado de un BL en `ERROR`; 409 si no está en `ERROR`, si ya se está reprocesando o si el PDF se borró |
 | `POST /processed-bls/{id}/approve` | Aprobar manualmente un BL cuyo último intento es `ERROR` por documento ilegible; 409 en otro caso |
 | `GET /processed-bls/{id}/document` | El PDF original (`application/pdf`, `inline`, `no-store`); 404 si se borró o es de otra empresa |

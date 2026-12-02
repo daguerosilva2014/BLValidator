@@ -56,7 +56,7 @@ class AuthApiTest {
         postJson("/api/v1/auth/register", "{\"companyName\":\"Otra\",\"email\":\"" + TestAccounts.randomEmail()
                 + "\",\"password\":\"corta\"}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("La contraseña debe tener al menos 8 caracteres"));
+                .andExpect(jsonPath("$.detail").value("La contraseña debe tener al menos 8 caracteres"));
     }
 
     @Test
@@ -66,7 +66,7 @@ class AuthApiTest {
 
         mvc.perform(get("/api/v1/templates"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").exists());
+                .andExpect(jsonPath("$.detail").exists());
         mvc.perform(get("/api/v1/templates").header(AUTHORIZATION, "Bearer no-es-un-token"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/templates").header(AUTHORIZATION, tampered))
@@ -83,9 +83,9 @@ class AuthApiTest {
         login(email, TestAccounts.PASSWORD).andExpect(status().isOk())
                 .andExpect(jsonPath("$.account.role").value("USER"));
         login(email, "otra-contraseña").andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("El email o la contraseña son incorrectos"));
+                .andExpect(jsonPath("$.detail").value("El email o la contraseña son incorrectos"));
         login(TestAccounts.randomEmail(), TestAccounts.PASSWORD).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("El email o la contraseña son incorrectos"));
+                .andExpect(jsonPath("$.detail").value("El email o la contraseña son incorrectos"));
     }
 
     @Test
@@ -122,7 +122,7 @@ class AuthApiTest {
         mvc.perform(get("/api/v1/auth/me").header(AUTHORIZATION, account.bearer()))
                 .andExpect(status().isUnauthorized());
         resetPassword(link.token(), "otra-contraseña").andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("El enlace no es válido o venció"));
+                .andExpect(jsonPath("$.detail").value("El enlace no es válido o venció"));
     }
 
     @Test
@@ -147,7 +147,7 @@ class AuthApiTest {
         // Ni siquiera la contraseña correcta pasa mientras dura el bloqueo.
         login(email, TestAccounts.PASSWORD, ip)
                 .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.message").value("Demasiados intentos. Esperá unos minutos y volvé a intentar."));
+                .andExpect(jsonPath("$.detail").value("Demasiados intentos. Esperá unos minutos y volvé a intentar."));
     }
 
     private ResultActions login(String email, String password) throws Exception {

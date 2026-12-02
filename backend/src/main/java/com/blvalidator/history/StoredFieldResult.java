@@ -2,7 +2,7 @@ package com.blvalidator.history;
 
 import java.util.UUID;
 
-import com.blvalidator.validation.DocumentSection;
+import com.blvalidator.template.DocumentSection;
 import com.blvalidator.validation.FieldEvaluation;
 import com.blvalidator.validation.FieldResult;
 import jakarta.persistence.Column;

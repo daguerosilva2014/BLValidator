@@ -73,17 +73,17 @@ class ConfigurationApiTest {
     void reportsErrorsWithAConsistentBody() throws Exception {
         mvc.perform(post("/api/v1/templates").header(AUTHORIZATION, admin).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"  \"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("El nombre de la plantilla debe tener entre 1 y 255 caracteres"));
+                .andExpect(jsonPath("$.detail").value("El nombre de la plantilla debe tener entre 1 y 255 caracteres"));
 
         mvc.perform(post("/api/v1/templates/" + UUID.randomUUID() + "/fields").header(AUTHORIZATION, admin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"section\":\"CONSIGNEE\",\"name\":\"Nombre\",\"expectedValue\":\"X\"}"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("La plantilla no está disponible"));
+                .andExpect(jsonPath("$.detail").value("La plantilla no está disponible"));
 
         mvc.perform(post("/api/v1/templates").header(AUTHORIZATION, admin).contentType(MediaType.APPLICATION_JSON).content("no es json"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("La solicitud no tiene un formato válido"));
+                .andExpect(jsonPath("$.detail").value("La solicitud no tiene un formato válido"));
 
         mvc.perform(delete("/api/v1/templates/no-es-un-uuid/fields/" + UUID.randomUUID()).header(AUTHORIZATION, admin))
                 .andExpect(status().isBadRequest());

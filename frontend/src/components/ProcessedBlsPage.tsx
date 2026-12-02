@@ -13,6 +13,7 @@ import { sectionLabels } from '../types'
 import type {
   Attempt,
   BlHistory,
+  PageResponse,
   BlSummary,
   ErrorReason,
   FieldResult,
@@ -81,7 +82,7 @@ function AttemptSummary({ attempt }: { attempt: Attempt }) {
 }
 
 export function ProcessedBlsPage() {
-  const [summaries, setSummaries] = useState<BlSummary[]>([])
+  const [summaryPage, setSummaryPage] = useState<PageResponse<BlSummary> | null>(null)
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<BlHistory | null>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -94,9 +95,10 @@ export function ProcessedBlsPage() {
   const [openingDocument, setOpeningDocument] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  async function loadSummaries() {
+  // La página 0 tiene los BL más recientes: se vuelve a ella después de subir, reprocesar o aprobar.
+  async function loadSummaries(page = 0) {
     try {
-      setSummaries(await api.listProcessedBls())
+      setSummaryPage(await api.listProcessedBls(page))
     } catch (exception) {
       setError(errorText(exception))
     } finally {
@@ -195,6 +197,10 @@ export function ProcessedBlsPage() {
     }
   }
 
+  const summaries = summaryPage?.items ?? []
+  const currentPage = summaryPage?.page ?? 0
+  const totalPages = summaryPage?.totalPages ?? 0
+
   // El último intento es el estado actual del BL; los anteriores se listan debajo.
   const latest = selected?.attempts.at(-1)
   const busy = reprocessing || approving
@@ -258,7 +264,7 @@ export function ProcessedBlsPage() {
               <h2>Historial</h2>
               <p>Último resultado de cada BL.</p>
             </div>
-            <span className="count-badge">{summaries.length}</span>
+            <span className="count-badge">{summaryPage?.totalItems ?? 0}</span>
           </div>
           <div className="table-wrap">
             <table>
@@ -307,6 +313,29 @@ export function ProcessedBlsPage() {
               </tbody>
             </table>
           </div>
+          {totalPages > 1 && (
+            <nav className="pagination" aria-label="Páginas del historial">
+              <button
+                type="button"
+                className="button button-secondary button-small"
+                disabled={currentPage === 0}
+                onClick={() => loadSummaries(currentPage - 1)}
+              >
+                Anterior
+              </button>
+              <span className="pagination-status">
+                Página {currentPage + 1} de {totalPages} · {summaryPage?.totalItems} BL
+              </span>
+              <button
+                type="button"
+                className="button button-secondary button-small"
+                disabled={currentPage >= totalPages - 1}
+                onClick={() => loadSummaries(currentPage + 1)}
+              >
+                Siguiente
+              </button>
+            </nav>
+          )}
         </section>
 
         <section className="panel" aria-label="Detalle del BL">

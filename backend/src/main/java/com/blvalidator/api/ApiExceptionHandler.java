@@ -5,74 +5,74 @@ import com.blvalidator.auth.TooManyAttemptsException;
 import com.blvalidator.common.NotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
+/**
+ * Traduce las excepciones a errores con el formato estándar RFC 9457 (Problem Details):
+ * {@code application/problem+json} con {@code type}, {@code title}, {@code status}, {@code detail} e
+ * {@code instance}. Spring toma el código HTTP del propio {@link ProblemDetail}.
+ */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
     // Spring elige el handler más específico: NotFoundException antes que IllegalArgumentException.
     @ExceptionHandler(NotFoundException.class)
-    @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ApiError notFound(NotFoundException exception) {
-        return new ApiError(exception.getMessage());
+    public ProblemDetail notFound(NotFoundException exception) {
+        return problem(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ApiError invalid(IllegalArgumentException exception) {
-        return new ApiError(exception.getMessage());
+    public ProblemDetail invalid(IllegalArgumentException exception) {
+        return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestPartException.class, MissingServletRequestParameterException.class})
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ApiError malformed(Exception exception) {
-        return new ApiError("La solicitud no tiene un formato válido");
+    public ProblemDetail malformed(Exception exception) {
+        return problem(HttpStatus.BAD_REQUEST, "La solicitud no tiene un formato válido");
     }
 
     @ExceptionHandler(IllegalStateException.class)
-    @ResponseStatus(HttpStatus.CONFLICT)
-    public ApiError conflict(IllegalStateException exception) {
-        return new ApiError(exception.getMessage());
+    public ProblemDetail conflict(IllegalStateException exception) {
+        return problem(HttpStatus.CONFLICT, exception.getMessage());
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)
-    @ResponseStatus(HttpStatus.UNAUTHORIZED)
-    public ApiError invalidCredentials(InvalidCredentialsException exception) {
-        return new ApiError(exception.getMessage());
+    public ProblemDetail invalidCredentials(InvalidCredentialsException exception) {
+        return problem(HttpStatus.UNAUTHORIZED, exception.getMessage());
     }
 
     // Lanzada por @PreAuthorize cuando el rol no alcanza.
     @ExceptionHandler(AccessDeniedException.class)
-    @ResponseStatus(HttpStatus.FORBIDDEN)
-    public ApiError forbidden(AccessDeniedException exception) {
-        return new ApiError("No tenés permiso para realizar esta acción");
+    public ProblemDetail forbidden(AccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, "No tenés permiso para realizar esta acción");
     }
 
     @ExceptionHandler(TooManyAttemptsException.class)
-    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
-    public ApiError tooManyAttempts(TooManyAttemptsException exception) {
-        return new ApiError(exception.getMessage());
+    public ProblemDetail tooManyAttempts(TooManyAttemptsException exception) {
+        return problem(HttpStatus.TOO_MANY_REQUESTS, exception.getMessage());
     }
 
     // Respaldo ante una carrera (dos altas simultáneas con el mismo email): la restricción de la base decide.
     @ExceptionHandler(DataIntegrityViolationException.class)
-    @ResponseStatus(HttpStatus.CONFLICT)
-    public ApiError dataConflict(DataIntegrityViolationException exception) {
-        return new ApiError("El dato ya existe o entra en conflicto con otro");
+    public ProblemDetail dataConflict(DataIntegrityViolationException exception) {
+        return problem(HttpStatus.CONFLICT, "El dato ya existe o entra en conflicto con otro");
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
-    public ApiError tooLarge(MaxUploadSizeExceededException exception) {
-        return new ApiError("El archivo supera el tamaño máximo de 20 MB");
+    public ProblemDetail tooLarge(MaxUploadSizeExceededException exception) {
+        return problem(HttpStatus.PAYLOAD_TOO_LARGE, "El archivo supera el tamaño máximo de 20 MB");
+    }
+
+    private static ProblemDetail problem(HttpStatus status, String detail) {
+        return ProblemDetail.forStatusAndDetail(status, detail);
     }
 }

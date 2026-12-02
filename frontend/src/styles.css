@@ -1307,3 +1307,17 @@ td {
   font-size: 11px;
   line-height: 1.45;
 }
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid #edf1ee;
+}
+.pagination-status {
+  font-size: 12px;
+  color: #60736a;
+  font-variant-numeric: tabular-nums;
+}

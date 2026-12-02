@@ -3,7 +3,7 @@ package com.blvalidator.processing;
 import static com.blvalidator.reading.ReadingStatus.FOUND;
 import static com.blvalidator.reading.ReadingStatus.NOT_FOUND;
 import static com.blvalidator.reading.ReadingStatus.UNREADABLE;
-import static com.blvalidator.validation.DocumentSection.CONSIGNEE;
+import static com.blvalidator.template.DocumentSection.CONSIGNEE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

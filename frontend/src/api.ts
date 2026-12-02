@@ -6,6 +6,7 @@ import type {
   BlSummary,
   Carrier,
   Field,
+  PageResponse,
   Role,
   Section,
   Template,
@@ -13,6 +14,7 @@ import type {
 } from './types'
 
 const BASE_URL = '/api/v1'
+export const HISTORY_PAGE_SIZE = 20
 
 export class ApiError extends Error {
   constructor(
@@ -37,7 +39,8 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler
 }
 
-// Toda llamada pasa por acá: agrega el token y muestra igual los errores del backend ({ message }).
+// Toda llamada pasa por acá: agrega el token y muestra igual los errores del backend
+// (RFC 9457 Problem Details: el texto para la persona viene en `detail`).
 async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getToken()
   const headers = new Headers(init.headers)
@@ -72,7 +75,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 async function errorMessage(response: Response): Promise<string> {
   try {
     const body = await response.json()
-    if (typeof body?.message === 'string') return body.message
+    if (typeof body?.detail === 'string') return body.detail
   } catch {
     // El cuerpo no es JSON: por ejemplo, el proxy de Vite cuando el backend está apagado.
   }
@@ -131,7 +134,8 @@ export const api = {
   updateCarrier: (id: string, input: CarrierInput) =>
     sendJson<Carrier>('PUT', `/carriers/${id}`, input),
 
-  listProcessedBls: () => request<BlSummary[]>('/processed-bls'),
+  listProcessedBls: (page: number) =>
+    request<PageResponse<BlSummary>>(`/processed-bls?page=${page}&size=${HISTORY_PAGE_SIZE}`),
   getProcessedBl: (id: string) => request<BlHistory>(`/processed-bls/${id}`),
   uploadBl: (file: File) => {
     const form = new FormData()

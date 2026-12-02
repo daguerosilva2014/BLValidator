@@ -1,4 +1,4 @@
-package com.blvalidator.validation;
+package com.blvalidator.template;
 
 public enum DocumentSection {
     CONSIGNEE,

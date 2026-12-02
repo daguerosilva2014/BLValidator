@@ -62,7 +62,7 @@ class UserApiTest {
 
         send(post("/api/v1/carriers"), user, carrier)
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("No tenés permiso para realizar esta acción"));
+                .andExpect(jsonPath("$.detail").value("No tenés permiso para realizar esta acción"));
         send(put("/api/v1/carriers/" + UUID.randomUUID()), user, carrier).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/users").header(AUTHORIZATION, user.bearer())).andExpect(status().isForbidden());
         send(post("/api/v1/users"), user, "{\"email\":\"" + TestAccounts.randomEmail() + "\",\"role\":\"ADMIN\"}")
@@ -82,7 +82,7 @@ class UserApiTest {
         login(user.user().getEmail(), TestAccounts.PASSWORD).andExpect(status().isUnauthorized());
         send(put("/api/v1/users/" + admin.user().getId() + "/status"), admin, "{\"enabled\":false}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("No podés deshabilitar tu propio usuario"));
+                .andExpect(jsonPath("$.detail").value("No podés deshabilitar tu propio usuario"));
     }
 
     @Test

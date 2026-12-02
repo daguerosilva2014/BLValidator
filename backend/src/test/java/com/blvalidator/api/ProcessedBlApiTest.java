@@ -1,6 +1,6 @@
 package com.blvalidator.api;
 
-import static com.blvalidator.validation.DocumentSection.CONSIGNEE;
+import static com.blvalidator.template.DocumentSection.CONSIGNEE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -35,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -89,8 +90,12 @@ class ProcessedBlApiTest {
 
         mvc.perform(get("/api/v1/processed-bls").header(AUTHORIZATION, user))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].blId").value(blId))
-                .andExpect(jsonPath("$[0].status").value("VALIDATED"));
+                .andExpect(jsonPath("$.items[0].blId").value(blId))
+                .andExpect(jsonPath("$.items[0].status").value("VALIDATED"))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
         mvc.perform(get("/api/v1/processed-bls/" + blId).header(AUTHORIZATION, user))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.blNumber").value("TSTQ123"));
@@ -111,17 +116,37 @@ class ProcessedBlApiTest {
         mvc.perform(multipart("/api/v1/processed-bls")
                         .file(pdf("no soy un pdf".getBytes(StandardCharsets.UTF_8))).header(AUTHORIZATION, user))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("El archivo no es un PDF"));
+                .andExpect(jsonPath("$.detail").value("El archivo no es un PDF"));
         mvc.perform(multipart("/api/v1/processed-bls").header(AUTHORIZATION, user))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(reader);
     }
 
     @Test
-    void anUnknownBlIsNotFound() throws Exception {
-        mvc.perform(get("/api/v1/processed-bls/" + UUID.randomUUID()).header(AUTHORIZATION, user))
+    void anUnknownBlIsNotFoundAsAProblemDetail() throws Exception {
+        String path = "/api/v1/processed-bls/" + UUID.randomUUID();
+        mvc.perform(get(path).header(AUTHORIZATION, user))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("El BL no está disponible"));
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("El BL no está disponible"))
+                .andExpect(jsonPath("$.instance").value(path));
+    }
+
+    @Test
+    void aRequestWithoutSessionIsAProblemDetail() throws Exception {
+        mvc.perform(get("/api/v1/processed-bls"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("La sesión no es válida o venció. Iniciá sesión nuevamente."));
+    }
+
+    @Test
+    void anInvalidPageSizeIsABadRequest() throws Exception {
+        mvc.perform(get("/api/v1/processed-bls").param("size", "0").header(AUTHORIZATION, user))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -147,7 +172,7 @@ class ProcessedBlApiTest {
                 .andExpect(jsonPath("$.attempts[1].approvedManually").value(true))
                 .andExpect(jsonPath("$.attempts[1].createdByEmail").value(userEmail));
         mvc.perform(get("/api/v1/processed-bls").header(AUTHORIZATION, user))
-                .andExpect(jsonPath("$[0].status").value("VALIDATED"));
+                .andExpect(jsonPath("$.items[0].status").value("VALIDATED"));
     }
 
     @Test
@@ -161,7 +186,7 @@ class ProcessedBlApiTest {
 
         mvc.perform(post("/api/v1/processed-bls/" + blId + "/reprocess").header(AUTHORIZATION, user))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Solo se puede reprocesar un BL en ERROR"));
+                .andExpect(jsonPath("$.detail").value("Solo se puede reprocesar un BL en ERROR"));
     }
 
     @Test

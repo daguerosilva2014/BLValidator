@@ -3,10 +3,10 @@ package com.blvalidator.processing;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.List;
 import java.util.UUID;
 
 import com.blvalidator.auth.CurrentUser;
+import com.blvalidator.common.PageResponse;
 import com.blvalidator.history.BlHistory;
 import com.blvalidator.history.BlHistoryService;
 import com.blvalidator.history.BlSummary;
@@ -45,8 +45,9 @@ public class ProcessedBlController {
     }
 
     @GetMapping
-    public List<BlSummary> list() {
-        return history.listSummaries(currentUser.clientId());
+    public PageResponse<BlSummary> list(@RequestParam(defaultValue = "0") int page,
+                                        @RequestParam(defaultValue = "20") int size) {
+        return history.listSummaries(currentUser.clientId(), page, size);
     }
 
     @GetMapping("/{blId}")

@@ -1,12 +1,12 @@
 package com.blvalidator.auth;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
-import com.blvalidator.api.ApiError;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -53,15 +54,20 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** Responde 401 con el mismo formato de error que el resto de la API. */
+    /**
+     * Responde 401 con el mismo formato que el resto de la API (RFC 9457). Este error ocurre en el filtro
+     * de seguridad, antes de llegar a un controller, por eso no pasa por ApiExceptionHandler.
+     */
     @Bean
     public AuthenticationEntryPoint authenticationEntryPoint(ObjectMapper mapper) {
         return (request, response, exception) -> {
+            ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+                    "La sesión no es válida o venció. Iniciá sesión nuevamente.");
+            problem.setInstance(URI.create(request.getRequestURI()));
             response.setStatus(HttpStatus.UNAUTHORIZED.value());
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            mapper.writeValue(response.getOutputStream(),
-                    new ApiError("La sesión no es válida o venció. Iniciá sesión nuevamente."));
+            mapper.writeValue(response.getOutputStream(), problem);
         };
     }
 

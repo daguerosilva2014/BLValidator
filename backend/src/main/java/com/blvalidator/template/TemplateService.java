@@ -10,7 +10,6 @@ import java.util.UUID;
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
 import com.blvalidator.common.NotFoundException;
-import com.blvalidator.validation.DocumentSection;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

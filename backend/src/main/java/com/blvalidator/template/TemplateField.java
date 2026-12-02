@@ -2,7 +2,6 @@ package com.blvalidator.template;
 
 import java.util.UUID;
 
-import com.blvalidator.validation.DocumentSection;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

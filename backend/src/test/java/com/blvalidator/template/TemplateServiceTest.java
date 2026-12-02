@@ -1,7 +1,7 @@
 package com.blvalidator.template;
 
-import static com.blvalidator.validation.DocumentSection.CONSIGNEE;
-import static com.blvalidator.validation.DocumentSection.DESCRIPTION_OF_GOODS;
+import static com.blvalidator.template.DocumentSection.CONSIGNEE;
+import static com.blvalidator.template.DocumentSection.DESCRIPTION_OF_GOODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

@@ -48,6 +48,13 @@ export type BlHistory = {
   // false cuando el PDF ya se borró (se guarda 7 días).
   documentAvailable: boolean
 }
+export type PageResponse<T> = {
+  items: T[]
+  page: number
+  size: number
+  totalItems: number
+  totalPages: number
+}
 export type BlSummary = {
   blId: string
   blNumber: string | null

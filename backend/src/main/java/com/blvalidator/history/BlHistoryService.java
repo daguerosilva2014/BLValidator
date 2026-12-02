@@ -2,10 +2,7 @@ package com.blvalidator.history;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import com.blvalidator.auth.User;
@@ -13,8 +10,11 @@ import com.blvalidator.auth.UserRepository;
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
 import com.blvalidator.common.NotFoundException;
+import com.blvalidator.common.PageResponse;
 import com.blvalidator.validation.FieldEvaluation;
 import com.blvalidator.validation.ValidationResult;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,26 +64,21 @@ public class BlHistoryService {
                 documents.existsByBlIdAndBlClientId(blId, clientId));
     }
 
+    static final int MAX_PAGE_SIZE = 100;
+
     @Transactional(readOnly = true)
-    public List<BlSummary> listSummaries(UUID clientId) {
+    public PageResponse<BlSummary> listSummaries(UUID clientId, int page, int size) {
         if (clientId == null) {
             throw new IllegalArgumentException("La empresa es obligatoria");
         }
-        Map<UUID, ValidationAttempt> latestByBl = new HashMap<>();
-        for (ValidationAttempt attempt : attempts.findAllByBlClientId(clientId)) {
-            latestByBl.merge(attempt.getBl().getId(), attempt,
-                    (current, candidate) -> candidate.getCreatedAt().isAfter(current.getCreatedAt()) ? candidate : current);
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new IllegalArgumentException("La página debe ser 0 o mayor y el tamaño, de 1 a " + MAX_PAGE_SIZE);
         }
-        List<BlSummary> summaries = new ArrayList<>();
-        for (ProcessedBl bl : bls.findAllByClientId(clientId)) {
-            ValidationAttempt latest = latestByBl.get(bl.getId());
-            if (latest != null) {
-                summaries.add(new BlSummary(bl.getId(), bl.getBlNumber(), latest.getCreatedAt(),
-                        latest.getStatus(), latest.getErrorReason()));
-            }
-        }
-        summaries.sort(Comparator.comparing(BlSummary::processedAt).reversed());
-        return summaries;
+        Page<ValidationAttempt> latest = attempts.findLatestPerBl(clientId, PageRequest.of(page, size));
+        List<BlSummary> summaries = latest.map(attempt -> new BlSummary(attempt.getBl().getId(),
+                attempt.getBl().getBlNumber(), attempt.getCreatedAt(), attempt.getStatus(),
+                attempt.getErrorReason())).getContent();
+        return new PageResponse<>(summaries, page, size, latest.getTotalElements(), latest.getTotalPages());
     }
 
     private AttemptDetails getAttemptDetails(UUID clientId, ValidationAttempt attempt) {
