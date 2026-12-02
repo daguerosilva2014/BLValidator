@@ -8,8 +8,10 @@ import com.blvalidator.validation.ErrorReason;
 import com.blvalidator.validation.FieldEvaluation;
 import com.blvalidator.validation.ValidationResult;
 
+/** {@code createdByEmail} es nulo en los intentos anteriores al registro de autores. */
 public record AttemptDetails(UUID id, Instant createdAt, ValidationResult.Status status,
-                             ErrorReason errorReason, List<FieldEvaluation> fields) {
+                             ErrorReason errorReason, List<FieldEvaluation> fields,
+                             String createdByEmail, boolean approvedManually) {
     public AttemptDetails {
         fields = List.copyOf(fields);
     }

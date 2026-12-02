@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { FileCheck2, FileUp, LoaderCircle } from 'lucide-react'
+import {
+  FileCheck2,
+  FileText,
+  FileUp,
+  LoaderCircle,
+  RotateCw,
+  ShieldCheck,
+} from 'lucide-react'
 import { api, errorText } from '../api'
 import { sectionLabels } from '../types'
 import type {
+  Attempt,
   BlHistory,
   BlSummary,
   ErrorReason,
@@ -33,7 +41,7 @@ export const errorReasonLabels: Record<ErrorReason, string> = {
   DOCUMENT_UNREADABLE:
     'El documento no se pudo leer con seguridad. Revisalo manualmente.',
   READING_SERVICE_FAILED:
-    'Falló el servicio de lectura. El documento no tiene por qué estar mal: podés volver a subirlo.',
+    'Falló el servicio de lectura. El documento no tiene por qué estar mal: podés reprocesarlo.',
 }
 
 const dateFormat = new Intl.DateTimeFormat('es-AR', {
@@ -41,11 +49,34 @@ const dateFormat = new Intl.DateTimeFormat('es-AR', {
   timeStyle: 'short',
 })
 
+// Debe coincidir con blvalidator.documents.retention en el backend.
+const DOCUMENT_RETENTION_DAYS = 7
+
 function StatusBadge({ status }: { status: ValidationStatus }) {
   return (
     <span className={`bl-status bl-status-${status.toLowerCase()}`}>
       {statusLabels[status]}
     </span>
+  )
+}
+
+function attemptAuthor(attempt: Attempt) {
+  return attempt.createdByEmail ?? 'usuario no registrado'
+}
+
+function AttemptSummary({ attempt }: { attempt: Attempt }) {
+  if (attempt.approvedManually) {
+    return (
+      <>
+        Aprobado manualmente por {attemptAuthor(attempt)} el{' '}
+        {dateFormat.format(new Date(attempt.createdAt))}
+      </>
+    )
+  }
+  return (
+    <>
+      {dateFormat.format(new Date(attempt.createdAt))} · {attemptAuthor(attempt)}
+    </>
   )
 }
 
@@ -57,6 +88,10 @@ export function ProcessedBlsPage() {
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [reprocessing, setReprocessing] = useState(false)
+  const [approving, setApproving] = useState(false)
+  const [confirmingApproval, setConfirmingApproval] = useState(false)
+  const [openingDocument, setOpeningDocument] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
   async function loadSummaries() {
@@ -98,6 +133,7 @@ export function ProcessedBlsPage() {
   async function openDetail(blId: string) {
     setError('')
     setNotice('')
+    setConfirmingApproval(false)
     try {
       setSelected(await api.getProcessedBl(blId))
     } catch (exception) {
@@ -105,8 +141,66 @@ export function ProcessedBlsPage() {
     }
   }
 
-  // Se muestra el último intento; los anteriores quedan en el historial del backend.
+  async function reprocess(blId: string) {
+    setReprocessing(true)
+    setError('')
+    setNotice('')
+    setConfirmingApproval(false)
+    try {
+      setSelected(await api.reprocessBl(blId))
+      setNotice('Documento reprocesado.')
+      await loadSummaries()
+    } catch (exception) {
+      setError(errorText(exception))
+    } finally {
+      setReprocessing(false)
+    }
+  }
+
+  async function approve(blId: string) {
+    setApproving(true)
+    setError('')
+    setNotice('')
+    try {
+      setSelected(await api.approveBl(blId))
+      setConfirmingApproval(false)
+      setNotice('BL aprobado manualmente.')
+      await loadSummaries()
+    } catch (exception) {
+      setError(errorText(exception))
+    } finally {
+      setApproving(false)
+    }
+  }
+
+  async function openDocument(blId: string) {
+    // La pestaña se abre antes del fetch: abrirla después de un await la bloquea el navegador.
+    const tab = window.open('', '_blank')
+    setOpeningDocument(true)
+    setError('')
+    try {
+      const url = URL.createObjectURL(await api.downloadDocument(blId))
+      if (tab) {
+        tab.location.href = url
+      } else {
+        window.location.assign(url)
+      }
+      // La pestaña ya cargó el PDF; liberar la URL evita retener el archivo en memoria.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (exception) {
+      tab?.close()
+      setError(errorText(exception))
+    } finally {
+      setOpeningDocument(false)
+    }
+  }
+
+  // El último intento es el estado actual del BL; los anteriores se listan debajo.
   const latest = selected?.attempts.at(-1)
+  const busy = reprocessing || approving
+  const canReprocess = latest?.status === 'ERROR'
+  const canApprove =
+    latest?.status === 'ERROR' && latest.errorReason === 'DOCUMENT_UNREADABLE'
 
   return (
     <>
@@ -229,14 +323,90 @@ export function ProcessedBlsPage() {
                       <StatusBadge status={latest.status} />
                     </div>
                     <p>
-                      Procesado el {dateFormat.format(new Date(latest.createdAt))}
+                      <AttemptSummary attempt={latest} />
                       {selected.attempts.length > 1 &&
                         ` · ${selected.attempts.length} intentos`}
                     </p>
                   </div>
                 </div>
+                <div className="detail-actions">
+                  <button
+                    type="button"
+                    className="button button-secondary button-small"
+                    disabled={!selected.documentAvailable || openingDocument}
+                    onClick={() => openDocument(selected.blId)}
+                  >
+                    <FileText size={15} /> Ver PDF
+                  </button>
+                  {canReprocess && (
+                    <button
+                      type="button"
+                      className="button button-secondary button-small"
+                      disabled={!selected.documentAvailable || busy}
+                      onClick={() => reprocess(selected.blId)}
+                    >
+                      {reprocessing ? (
+                        <>
+                          <LoaderCircle size={15} className="spin" /> Leyendo
+                          documento…
+                        </>
+                      ) : (
+                        <>
+                          <RotateCw size={15} /> Reprocesar
+                        </>
+                      )}
+                    </button>
+                  )}
+                  {canApprove && !confirmingApproval && (
+                    <button
+                      type="button"
+                      className="button button-primary button-small"
+                      disabled={busy}
+                      onClick={() => setConfirmingApproval(true)}
+                    >
+                      <ShieldCheck size={15} /> Aprobar manualmente
+                    </button>
+                  )}
+                </div>
+                {!selected.documentAvailable && (
+                  <p className="muted detail-note">
+                    El PDF ya no está disponible: se borra {DOCUMENT_RETENTION_DAYS}{' '}
+                    días después de subirlo. Para reprocesarlo, subilo de nuevo.
+                  </p>
+                )}
               </div>
               <div className="detail-body">
+                {canApprove && confirmingApproval && (
+                  <div
+                    className="approval-confirm"
+                    role="group"
+                    aria-label="Confirmar aprobación manual"
+                  >
+                    <p>
+                      Vas a marcar este BL como <strong>validado</strong> sin
+                      comparación automática. Confirmá solo si revisaste el PDF.
+                      Quedan registrados tu usuario y el momento de la aprobación.
+                    </p>
+                    <div className="approval-confirm-actions">
+                      <button
+                        type="button"
+                        className="button button-primary button-small"
+                        disabled={approving}
+                        onClick={() => approve(selected.blId)}
+                      >
+                        {approving ? 'Aprobando…' : 'Confirmar aprobación'}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-quiet button-small"
+                        disabled={approving}
+                        onClick={() => setConfirmingApproval(false)}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {latest.errorReason && (
                   <p className="error-message">
                     {errorReasonLabels[latest.errorReason]}
@@ -279,6 +449,36 @@ export function ProcessedBlsPage() {
                         ))}
                       </tbody>
                     </table>
+                  </div>
+                )}
+                {selected.attempts.length > 1 && (
+                  <div className="attempt-history">
+                    <h3>Intentos</h3>
+                    <ol aria-label="Intentos del BL">
+                      {[...selected.attempts].reverse().map((attempt, index) => (
+                        <li
+                          key={attempt.id}
+                          className={index === 0 ? 'attempt-current' : ''}
+                        >
+                          <StatusBadge status={attempt.status} />
+                          <div>
+                            <span className="attempt-meta">
+                              <AttemptSummary attempt={attempt} />
+                              {index === 0 && ' · actual'}
+                            </span>
+                            {attempt.errorReason && (
+                              <small>{errorReasonLabels[attempt.errorReason]}</small>
+                            )}
+                            {attempt.fields.length > 0 && (
+                              <small>
+                                {attempt.fields.filter((f) => f.result === 'MATCH').length}{' '}
+                                de {attempt.fields.length} campos coinciden
+                              </small>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
                   </div>
                 )}
               </div>

@@ -38,7 +38,7 @@ export function setUnauthorizedHandler(handler: () => void) {
 }
 
 // Toda llamada pasa por acá: agrega el token y muestra igual los errores del backend ({ message }).
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getToken()
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -58,6 +58,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) {
     throw new ApiError(await errorMessage(response), response.status)
   }
+  return response
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await send(path, init)
   if (response.status === 204) {
     return undefined as T
   }
@@ -134,6 +139,13 @@ export const api = {
     // Sin Content-Type explícito: el navegador agrega el boundary del multipart.
     return request<BlHistory>('/processed-bls', { method: 'POST', body: form })
   },
+  reprocessBl: (id: string) =>
+    request<BlHistory>(`/processed-bls/${id}/reprocess`, { method: 'POST' }),
+  approveBl: (id: string) =>
+    request<BlHistory>(`/processed-bls/${id}/approve`, { method: 'POST' }),
+  // Con fetch y no con un enlace: un <a href> no puede enviar el header Authorization.
+  downloadDocument: async (id: string) =>
+    (await send(`/processed-bls/${id}/document`)).blob(),
 }
 
 export function errorText(error: unknown): string {

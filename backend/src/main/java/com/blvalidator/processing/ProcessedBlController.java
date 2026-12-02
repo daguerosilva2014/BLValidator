@@ -10,8 +10,12 @@ import com.blvalidator.auth.CurrentUser;
 import com.blvalidator.history.BlHistory;
 import com.blvalidator.history.BlHistoryService;
 import com.blvalidator.history.BlSummary;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,12 +33,14 @@ public class ProcessedBlController {
 
     private final PdfProcessingService processing;
     private final BlHistoryService history;
+    private final BlReviewService review;
     private final CurrentUser currentUser;
 
     public ProcessedBlController(PdfProcessingService processing, BlHistoryService history,
-                                 CurrentUser currentUser) {
+                                 BlReviewService review, CurrentUser currentUser) {
         this.processing = processing;
         this.history = history;
+        this.review = review;
         this.currentUser = currentUser;
     }
 
@@ -52,8 +58,32 @@ public class ProcessedBlController {
     @ResponseStatus(HttpStatus.CREATED)
     public BlHistory upload(@RequestParam("file") MultipartFile file) {
         byte[] pdf = readPdf(file);
-        BlProcessingResult result = processing.process(currentUser.clientId(), pdf);
+        BlProcessingResult result = processing.process(currentUser.clientId(), currentUser.userId(), pdf);
         return history.getHistory(currentUser.clientId(), result.blId());
+    }
+
+    // ADMIN y USER pueden revisar: por eso no hay @PreAuthorize.
+    @PostMapping("/{blId}/reprocess")
+    public BlHistory reprocess(@PathVariable UUID blId) {
+        return review.reprocess(currentUser.clientId(), currentUser.userId(), blId);
+    }
+
+    @PostMapping("/{blId}/approve")
+    public BlHistory approve(@PathVariable UUID blId) {
+        return review.approve(currentUser.clientId(), currentUser.userId(), blId);
+    }
+
+    @GetMapping("/{blId}/document")
+    public ResponseEntity<byte[]> document(@PathVariable UUID blId) {
+        byte[] pdf = review.document(currentUser.clientId(), blId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                // inline: el navegador lo muestra en lugar de descargarlo.
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename("bl-" + blId + ".pdf").build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .cacheControl(CacheControl.noStore())
+                .body(pdf);
     }
 
     private byte[] readPdf(MultipartFile file) {

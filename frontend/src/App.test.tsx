@@ -9,7 +9,14 @@ import {
   within,
 } from '@testing-library/react'
 import App from './App'
-import type { Account, BlHistory, Carrier, Template, UserSummary } from './types'
+import type {
+  Account,
+  Attempt,
+  BlHistory,
+  Carrier,
+  Template,
+  UserSummary,
+} from './types'
 
 // Backend falso en memoria: responde las mismas rutas y errores que la API real.
 type FakeBackend = {
@@ -43,6 +50,19 @@ function json(status: number, body?: unknown) {
       headers: { 'Content-Type': 'application/json' },
     }),
   )
+}
+
+function attempt(overrides: Partial<Attempt> = {}): Attempt {
+  return {
+    id: 'a0',
+    createdAt: '2026-12-01T10:00:00Z',
+    status: 'VALIDATED',
+    errorReason: null,
+    fields: [],
+    createdByEmail: 'user@ejemplo.com',
+    approvedManually: false,
+    ...overrides,
+  }
 }
 
 async function fakeFetch(input: string, init: RequestInit = {}) {
@@ -150,6 +170,30 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
     backend.bls.push(backend.uploadResult!)
     return json(201, backend.uploadResult)
   }
+  if ((match = path.match(/^\/processed-bls\/([^/]+)\/(reprocess|approve|document)$/))) {
+    const bl = backend.bls.find((b) => b.blId === match![1])
+    if (!bl) return json(404, { message: 'El BL no está disponible' })
+    const latest = bl.attempts.at(-1)!
+    if (match[2] === 'document') {
+      return bl.documentAvailable
+        ? Promise.resolve(new Response(new Blob(['%PDF-1.4']), { status: 200 }))
+        : json(404, { message: 'El documento no está disponible' })
+    }
+    if (match[2] === 'reprocess') {
+      if (latest.status !== 'ERROR') {
+        return json(409, { message: 'Solo se puede reprocesar un BL en ERROR' })
+      }
+      bl.attempts.push(attempt({ id: `a${++nextId}`, createdByEmail: admin.email }))
+      return json(200, bl)
+    }
+    if (latest.errorReason !== 'DOCUMENT_UNREADABLE') {
+      return json(409, { message: 'Solo se puede aprobar manualmente un BL con documento ilegible' })
+    }
+    bl.attempts.push(
+      attempt({ id: `a${++nextId}`, createdByEmail: admin.email, approvedManually: true }),
+    )
+    return json(200, bl)
+  }
   if ((match = path.match(/^\/processed-bls\/([^/]+)$/))) {
     const bl = backend.bls.find((b) => b.blId === match![1])
     return bl ? json(200, bl) : json(404, { message: 'El BL no está disponible' })
@@ -200,6 +244,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 async function renderLoaded() {
@@ -358,8 +403,11 @@ describe('BL procesados', () => {
               result: 'MISSING',
             },
           ],
+          createdByEmail: admin.email,
+          approvedManually: false,
         },
       ],
+      documentAvailable: true,
     }
     await renderLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
@@ -389,8 +437,11 @@ describe('BL procesados', () => {
             status: 'ERROR',
             errorReason: 'READING_SERVICE_FAILED',
             fields: [],
+            createdByEmail: null,
+            approvedManually: false,
           },
         ],
+        documentAvailable: true,
       },
     ]
     await renderLoaded()
@@ -399,6 +450,102 @@ describe('BL procesados', () => {
 
     expect(await screen.findByText(/Falló el servicio de lectura/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'BL sin número' })).toBeTruthy()
+  })
+
+  async function openBl(bl: BlHistory) {
+    backend.bls = [bl]
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle' }))
+    return screen.findByRole('region', { name: 'Detalle del BL' })
+  }
+
+  it('reprocesa un BL en error y muestra todos sus intentos', async () => {
+    const detail = await openBl({
+      blId: 'bl3',
+      blNumber: 'ATL123',
+      attempts: [
+        attempt({ id: 'a3', status: 'ERROR', errorReason: 'CARRIER_NOT_FOUND' }),
+      ],
+      documentAvailable: true,
+    })
+    expect(within(detail).queryByRole('button', { name: /Aprobar manualmente/ })).toBeNull()
+
+    fireEvent.click(await within(detail).findByRole('button', { name: /Reprocesar/ }))
+
+    expect(await screen.findByText('Documento reprocesado.')).toBeTruthy()
+    const attempts = within(detail).getByRole('list', { name: 'Intentos del BL' })
+    const items = within(attempts).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(within(items[0]).getByText('Validado')).toBeTruthy()
+    expect(within(items[0]).getByText(/admin@ejemplo.com · actual/)).toBeTruthy()
+    expect(within(items[1]).getByText(/Ninguna naviera configurada/)).toBeTruthy()
+    expect(within(detail).queryByRole('button', { name: /Reprocesar/ })).toBeNull()
+  })
+
+  it('aprueba manualmente un documento ilegible después de confirmar', async () => {
+    const detail = await openBl({
+      blId: 'bl4',
+      blNumber: null,
+      attempts: [
+        attempt({ id: 'a4', status: 'ERROR', errorReason: 'DOCUMENT_UNREADABLE' }),
+      ],
+      documentAvailable: true,
+    })
+
+    fireEvent.click(await within(detail).findByRole('button', { name: /Aprobar manualmente/ }))
+    const confirmation = within(detail).getByRole('group', {
+      name: 'Confirmar aprobación manual',
+    })
+    expect(within(confirmation).getByText(/Confirmá solo si revisaste el PDF/)).toBeTruthy()
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancelar' }))
+    expect(within(detail).queryByRole('group')).toBeNull()
+
+    fireEvent.click(within(detail).getByRole('button', { name: /Aprobar manualmente/ }))
+    fireEvent.click(within(detail).getByRole('button', { name: 'Confirmar aprobación' }))
+
+    expect(await screen.findByText('BL aprobado manualmente.')).toBeTruthy()
+    expect(
+      within(detail).getAllByText(/Aprobado manualmente por admin@ejemplo.com/).length,
+    ).toBeGreaterThan(0)
+    expect(within(detail).queryByRole('button', { name: /Aprobar manualmente/ })).toBeNull()
+  })
+
+  it('abre el PDF en una pestaña nueva con una descarga autenticada', async () => {
+    const tab = { location: { href: '' }, close: vi.fn() }
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    URL.createObjectURL = vi.fn(() => 'blob:pdf-de-prueba')
+    URL.revokeObjectURL = vi.fn()
+    const detail = await openBl({
+      blId: 'bl5',
+      blNumber: 'ATL123',
+      attempts: [attempt({ id: 'a5' })],
+      documentAvailable: true,
+    })
+
+    fireEvent.click(within(detail).getByRole('button', { name: /Ver PDF/ }))
+
+    await waitFor(() => expect(tab.location.href).toBe('blob:pdf-de-prueba'))
+    expect(window.open).toHaveBeenCalledWith('', '_blank')
+  })
+
+  it('explica por qué no se puede ver ni reprocesar un PDF ya borrado', async () => {
+    const detail = await openBl({
+      blId: 'bl6',
+      blNumber: 'ATL123',
+      attempts: [
+        attempt({ id: 'a6', status: 'ERROR', errorReason: 'READING_SERVICE_FAILED' }),
+      ],
+      documentAvailable: false,
+    })
+
+    expect(
+      (within(detail).getByRole('button', { name: /Ver PDF/ }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(
+      (within(detail).getByRole('button', { name: /Reprocesar/ }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(within(detail).getByText(/El PDF ya no está disponible/)).toBeTruthy()
   })
 })
 

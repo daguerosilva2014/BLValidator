@@ -7,6 +7,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -52,11 +55,13 @@ class ProcessedBlApiTest {
 
     private TemplateField field;
     private String user;
+    private String userEmail;
 
     @BeforeEach
     void configureCompany() {
         TestAccounts.Account account = accounts.newCompany(Role.USER);
         user = account.bearer();
+        userEmail = account.user().getEmail();
         UUID clientId = account.client().getId();
         Template template = templates.create(clientId, "Plantilla");
         field = templates.addField(clientId, template.getId(), CONSIGNEE, "Nombre", "Empresa ejemplo");
@@ -76,6 +81,9 @@ class ProcessedBlApiTest {
                 .andExpect(jsonPath("$.attempts[0].fields[0].expectedValue").value("Empresa ejemplo"))
                 .andExpect(jsonPath("$.attempts[0].fields[0].foundValue").value("Empresa Ejemplo"))
                 .andExpect(jsonPath("$.attempts[0].fields[0].result").value("MATCH"))
+                .andExpect(jsonPath("$.attempts[0].createdByEmail").value(userEmail))
+                .andExpect(jsonPath("$.attempts[0].approvedManually").value(false))
+                .andExpect(jsonPath("$.documentAvailable").value(true))
                 .andReturn().getResponse().getContentAsString();
         String blId = mapper.readTree(response).path("blId").asText();
 
@@ -114,6 +122,68 @@ class ProcessedBlApiTest {
         mvc.perform(get("/api/v1/processed-bls/" + UUID.randomUUID()).header(AUTHORIZATION, user))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("El BL no está disponible"));
+    }
+
+    @Test
+    void returnsTheUploadedPdfWithSafeHeaders() throws Exception {
+        String blId = uploadUnreadable();
+
+        mvc.perform(get("/api/v1/processed-bls/" + blId + "/document").header(AUTHORIZATION, user))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("inline")))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(content().bytes(PDF));
+    }
+
+    @Test
+    void approvesAnUnreadableBlAndRecordsWhoDidIt() throws Exception {
+        String blId = uploadUnreadable();
+
+        mvc.perform(post("/api/v1/processed-bls/" + blId + "/approve").header(AUTHORIZATION, user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts[1].status").value("VALIDATED"))
+                .andExpect(jsonPath("$.attempts[1].approvedManually").value(true))
+                .andExpect(jsonPath("$.attempts[1].createdByEmail").value(userEmail));
+        mvc.perform(get("/api/v1/processed-bls").header(AUTHORIZATION, user))
+                .andExpect(jsonPath("$[0].status").value("VALIDATED"));
+    }
+
+    @Test
+    void reprocessingABlThatIsNotInErrorIsAConflict() throws Exception {
+        when(reader.readBlNumber(any())).thenReturn(new ReadValue(ReadingStatus.FOUND, "TSTQ123"));
+        when(reader.readFields(any(), any())).thenReturn(List.of(
+                new FieldReading(field.getId(), new ReadValue(ReadingStatus.FOUND, "Empresa Ejemplo"))));
+        String response = mvc.perform(multipart("/api/v1/processed-bls").file(pdf(PDF)).header(AUTHORIZATION, user))
+                .andReturn().getResponse().getContentAsString();
+        String blId = mapper.readTree(response).path("blId").asText();
+
+        mvc.perform(post("/api/v1/processed-bls/" + blId + "/reprocess").header(AUTHORIZATION, user))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Solo se puede reprocesar un BL en ERROR"));
+    }
+
+    @Test
+    void anotherCompanyCannotSeeReprocessOrApproveTheBl() throws Exception {
+        String blId = uploadUnreadable();
+        String outsider = accounts.newCompany(Role.ADMIN).bearer();
+
+        mvc.perform(get("/api/v1/processed-bls/" + blId + "/document").header(AUTHORIZATION, outsider))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/processed-bls/" + blId + "/reprocess").header(AUTHORIZATION, outsider))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/processed-bls/" + blId + "/approve").header(AUTHORIZATION, outsider))
+                .andExpect(status().isNotFound());
+    }
+
+    private String uploadUnreadable() throws Exception {
+        when(reader.readBlNumber(any())).thenReturn(new ReadValue(ReadingStatus.UNREADABLE, null));
+        String response = mvc.perform(multipart("/api/v1/processed-bls").file(pdf(PDF)).header(AUTHORIZATION, user))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.attempts[0].errorReason").value("DOCUMENT_UNREADABLE"))
+                .andReturn().getResponse().getContentAsString();
+        return mapper.readTree(response).path("blId").asText();
     }
 
     private MockMultipartFile pdf(byte[] content) {

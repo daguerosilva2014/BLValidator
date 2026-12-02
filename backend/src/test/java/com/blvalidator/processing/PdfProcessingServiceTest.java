@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.blvalidator.auth.Role;
+import com.blvalidator.auth.TestAccounts;
 import com.blvalidator.carrier.CarrierService;
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
@@ -49,13 +51,14 @@ class PdfProcessingServiceTest {
     @Autowired private BlHistoryService history;
     @Autowired private EntityManager entityManager;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private TestAccounts accounts;
 
     @Test
     void readsNumberAndFieldsThenSavesValidation() {
         Client client = createClientWithTemplate();
         FakeReader reader = new FakeReader(new ReadValue(FOUND, "ABC123"), FOUND);
 
-        BlProcessingResult result = processing.process(client.getId(), new byte[]{1}, reader);
+        BlProcessingResult result = processing.process(client.getId(), userOf(client), new byte[]{1}, reader);
         entityManager.flush();
         entityManager.clear();
 
@@ -74,7 +77,7 @@ class PdfProcessingServiceTest {
         FakeReader reader = new FakeReader(new ReadValue(FOUND, "ABC123"), FOUND);
         reader.checkNoTransaction = true;
 
-        BlProcessingResult result = processing.process(client.getId(), new byte[]{1}, reader);
+        BlProcessingResult result = processing.process(client.getId(), userOf(client), new byte[]{1}, reader);
 
         assertThat(result.validation().status()).isEqualTo(ValidationResult.Status.VALIDATED);
     }
@@ -84,7 +87,7 @@ class PdfProcessingServiceTest {
         Client client = createClientWithTemplate();
         FakeReader reader = new FakeReader(new ReadValue(FOUND, "ABC123"), NOT_FOUND);
 
-        BlProcessingResult result = processing.process(client.getId(), new byte[]{1}, reader);
+        BlProcessingResult result = processing.process(client.getId(), userOf(client), new byte[]{1}, reader);
 
         assertThat(result.validation().status()).isEqualTo(ValidationResult.Status.REJECTED);
         assertThat(result.validation().fields()).extracting(field -> field.result())
@@ -96,7 +99,7 @@ class PdfProcessingServiceTest {
         Client client = createClientWithTemplate();
         FakeReader reader = new FakeReader(new ReadValue(FOUND, "ABC123"), UNREADABLE);
 
-        BlProcessingResult result = processing.process(client.getId(), new byte[]{1}, reader);
+        BlProcessingResult result = processing.process(client.getId(), userOf(client), new byte[]{1}, reader);
         entityManager.flush();
         entityManager.clear();
 
@@ -112,8 +115,8 @@ class PdfProcessingServiceTest {
         FakeReader unreadable = new FakeReader(new ReadValue(UNREADABLE, null), FOUND);
         FakeReader missing = new FakeReader(new ReadValue(NOT_FOUND, null), FOUND);
 
-        BlProcessingResult unreadableResult = processing.process(client.getId(), new byte[]{1}, unreadable);
-        BlProcessingResult missingResult = processing.process(client.getId(), new byte[]{1}, missing);
+        BlProcessingResult unreadableResult = processing.process(client.getId(), userOf(client), new byte[]{1}, unreadable);
+        BlProcessingResult missingResult = processing.process(client.getId(), userOf(client), new byte[]{1}, missing);
 
         assertThat(unreadableResult.validation().errorReason()).isEqualTo(ErrorReason.DOCUMENT_UNREADABLE);
         assertThat(missingResult.validation().errorReason()).isEqualTo(ErrorReason.BL_NUMBER_NOT_FOUND);
@@ -127,7 +130,7 @@ class PdfProcessingServiceTest {
         Client client = clients.save(new Client(UUID.randomUUID(), "Empresa"));
         FakeReader reader = new FakeReader(new ReadValue(FOUND, "XYZ123"), FOUND);
 
-        BlProcessingResult result = processing.process(client.getId(), new byte[]{1}, reader);
+        BlProcessingResult result = processing.process(client.getId(), userOf(client), new byte[]{1}, reader);
 
         assertThat(result.validation().errorReason()).isEqualTo(ErrorReason.CARRIER_NOT_FOUND);
         assertThat(reader.fieldsRequested).isFalse();
@@ -140,7 +143,7 @@ class PdfProcessingServiceTest {
         carriers.create(client.getId(), template.getId(), "Naviera", "ABC");
         FakeReader reader = new FakeReader(new ReadValue(FOUND, "ABC123"), FOUND);
 
-        BlProcessingResult result = processing.process(client.getId(), new byte[]{1}, reader);
+        BlProcessingResult result = processing.process(client.getId(), userOf(client), new byte[]{1}, reader);
 
         assertThat(result.validation().errorReason()).isEqualTo(ErrorReason.NO_EVALUABLE_FIELDS);
         assertThat(reader.fieldsRequested).isFalse();
@@ -156,11 +159,11 @@ class PdfProcessingServiceTest {
         FakeReader unexpected = new FakeReader(new ReadValue(FOUND, "ABC123"), FOUND);
         unexpected.unexpected = true;
 
-        assertThatThrownBy(() -> processing.process(client.getId(), new byte[]{1}, incomplete))
+        assertThatThrownBy(() -> processing.process(client.getId(), userOf(client), new byte[]{1}, incomplete))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> processing.process(client.getId(), new byte[]{1}, duplicate))
+        assertThatThrownBy(() -> processing.process(client.getId(), userOf(client), new byte[]{1}, duplicate))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> processing.process(client.getId(), new byte[]{1}, unexpected))
+        assertThatThrownBy(() -> processing.process(client.getId(), userOf(client), new byte[]{1}, unexpected))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_bls WHERE client_id = ?", Integer.class, client.getId()))
                 .isZero();
@@ -174,8 +177,8 @@ class PdfProcessingServiceTest {
         FakeReader failsOnFields = new FakeReader(new ReadValue(FOUND, "ABC123"), FOUND);
         failsOnFields.failOnFields = true;
 
-        BlProcessingResult numberFailure = processing.process(client.getId(), new byte[]{1}, failsOnNumber);
-        BlProcessingResult fieldsFailure = processing.process(client.getId(), new byte[]{1}, failsOnFields);
+        BlProcessingResult numberFailure = processing.process(client.getId(), userOf(client), new byte[]{1}, failsOnNumber);
+        BlProcessingResult fieldsFailure = processing.process(client.getId(), userOf(client), new byte[]{1}, failsOnFields);
         entityManager.flush();
         entityManager.clear();
 
@@ -189,6 +192,10 @@ class PdfProcessingServiceTest {
         assertThat(fieldsHistory.blNumber()).isEqualTo("ABC123");
         assertThat(fieldsHistory.attempts().getFirst().errorReason())
                 .isEqualTo(ErrorReason.READING_SERVICE_FAILED);
+    }
+
+    private UUID userOf(Client client) {
+        return accounts.addUser(client, Role.USER).user().getId();
     }
 
     private Client createClientWithTemplate() {

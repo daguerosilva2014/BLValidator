@@ -21,3 +21,6 @@ blvalidator:
     expiration: 8h
   # Dirección del frontend, usada para armar los enlaces de invitación y recuperación.
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  documents:
+    # Cuánto se guarda cada PDF antes de que la tarea diaria lo borre.
+    retention: 7d

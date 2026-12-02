@@ -4,22 +4,17 @@ import static com.blvalidator.validation.DocumentSection.CONSIGNEE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.Map;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
-import com.blvalidator.carrier.CarrierService;
-import com.blvalidator.client.Client;
-import com.blvalidator.client.ClientRepository;
-import com.blvalidator.history.ProcessedBlRepository;
-import com.blvalidator.history.StoredFieldResult;
-import com.blvalidator.history.StoredFieldResultRepository;
-import com.blvalidator.history.ValidationAttempt;
-import com.blvalidator.history.ValidationAttemptRepository;
-import com.blvalidator.template.Template;
-import com.blvalidator.template.TemplateField;
-import com.blvalidator.template.TemplateFieldRepository;
-import com.blvalidator.template.TemplateRepository;
+import com.blvalidator.auth.Role;
+import com.blvalidator.auth.TestAccounts;
+import com.blvalidator.history.AttemptDetails;
+import com.blvalidator.history.BlHistory;
+import com.blvalidator.history.BlHistoryService;
 import com.blvalidator.validation.ErrorReason;
+import com.blvalidator.validation.FieldEvaluation;
 import com.blvalidator.validation.FieldResult;
 import com.blvalidator.validation.ValidationResult;
 import jakarta.persistence.EntityManager;
@@ -32,80 +27,86 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @Transactional
 class BlProcessingServiceTest {
+    private static final byte[] PDF = {1, 2, 3};
+    private static final ValidationResult VALIDATED = new ValidationResult(ValidationResult.Status.VALIDATED,
+            List.of(new FieldEvaluation(CONSIGNEE, "Nombre", "Empresa", "Empresa", FieldResult.MATCH)), null);
+    private static final ValidationResult NUMBER_NOT_FOUND = new ValidationResult(ValidationResult.Status.ERROR,
+            List.of(), ErrorReason.BL_NUMBER_NOT_FOUND);
 
-    @Autowired private ClientRepository clients;
-    @Autowired private TemplateRepository templates;
-    @Autowired private TemplateFieldRepository fields;
-    @Autowired private CarrierService carriers;
+    @Autowired private TestAccounts accounts;
     @Autowired private BlProcessingService processing;
-    @Autowired private ProcessedBlRepository bls;
-    @Autowired private ValidationAttemptRepository attempts;
-    @Autowired private StoredFieldResultRepository storedFields;
+    @Autowired private BlHistoryService history;
     @Autowired private EntityManager entityManager;
     @Autowired private JdbcTemplate jdbc;
 
     @Test
-    void validatesAndSavesTheBlAndItsResults() {
-        Client client = clients.save(new Client(UUID.randomUUID(), "Empresa"));
-        Template template = templates.save(new Template(UUID.randomUUID(), client, "Plantilla"));
-        TemplateField field = fields.save(new TemplateField(UUID.randomUUID(), template, CONSIGNEE, "Nombre", "Empresa ejemplo"));
-        carriers.create(client.getId(), template.getId(), "Naviera", "ABC");
+    void savesTheBlItsDocumentAndTheAttemptWithItsAuthor() {
+        TestAccounts.Account account = accounts.newCompany(Role.USER);
+        UUID clientId = account.client().getId();
 
-        BlProcessingResult result = processing.process(client.getId(), "ABC123", Map.of(field.getId(), "Empresa ejemplo"));
+        BlProcessingResult result = processing.saveNew(clientId, account.user().getId(), PDF,
+                new ProcessingOutcome("ABC123", VALIDATED));
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(result.validation().status()).isEqualTo(ValidationResult.Status.VALIDATED);
-        assertThat(bls.findByIdAndClientId(result.blId(), client.getId())).isPresent();
-        assertThat(attempts.findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(result.blId(), client.getId()))
-                .extracting(ValidationAttempt::getStatus).containsExactly(ValidationResult.Status.VALIDATED);
-        assertThat(storedFields.findAllByAttemptIdAndAttemptBlClientId(result.attemptId(), client.getId()))
-                .extracting(StoredFieldResult::getResult).containsExactly(FieldResult.MATCH);
+        BlHistory saved = history.getHistory(clientId, result.blId());
+        assertThat(saved.blNumber()).isEqualTo("ABC123");
+        assertThat(saved.documentAvailable()).isTrue();
+        assertThat(saved.attempts()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.status()).isEqualTo(ValidationResult.Status.VALIDATED);
+            assertThat(attempt.createdByEmail()).isEqualTo(account.user().getEmail());
+            assertThat(attempt.approvedManually()).isFalse();
+            assertThat(attempt.fields()).extracting(FieldEvaluation::result).containsExactly(FieldResult.MATCH);
+        });
+        assertThat(jdbc.queryForObject("SELECT size_bytes FROM bl_documents WHERE bl_id = ?", Integer.class,
+                result.blId())).isEqualTo(PDF.length);
     }
 
     @Test
-    void savesErrorWhenNoCarrierMatches() {
-        Client client = clients.save(new Client(UUID.randomUUID(), "Empresa"));
+    void aRetryAddsAnAttemptReleasesTheLockAndCompletesAMissingNumber() {
+        TestAccounts.Account account = accounts.newCompany(Role.USER);
+        UUID clientId = account.client().getId();
+        UUID userId = account.user().getId();
+        UUID blId = processing.saveNew(clientId, userId, PDF, new ProcessingOutcome(null, NUMBER_NOT_FOUND)).blId();
+        entityManager.flush();
+        jdbc.update("UPDATE processed_bls SET processing_started_at = ? WHERE id = ?", OffsetDateTime.now(), blId);
+        entityManager.clear();
 
-        BlProcessingResult result = processing.process(client.getId(), "ABC123", Map.of());
+        processing.saveRetry(clientId, userId, blId, new ProcessingOutcome("ABC123", VALIDATED));
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(result.validation().status()).isEqualTo(ValidationResult.Status.ERROR);
-        assertThat(result.validation().errorReason()).isEqualTo(ErrorReason.CARRIER_NOT_FOUND);
-        assertThat(bls.findByIdAndClientId(result.blId(), client.getId())).isPresent();
-        assertThat(attempts.findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(result.blId(), client.getId()))
-                .extracting(ValidationAttempt::getErrorReason).containsExactly(ErrorReason.CARRIER_NOT_FOUND);
-        assertThat(storedFields.findAllByAttemptIdAndAttemptBlClientId(result.attemptId(), client.getId())).isEmpty();
+        BlHistory saved = history.getHistory(clientId, blId);
+        assertThat(saved.blNumber()).isEqualTo("ABC123");
+        assertThat(saved.attempts()).extracting(AttemptDetails::status)
+                .containsExactly(ValidationResult.Status.ERROR, ValidationResult.Status.VALIDATED);
+        assertThat(jdbc.queryForObject("SELECT processing_started_at FROM processed_bls WHERE id = ?",
+                OffsetDateTime.class, blId)).isNull();
     }
 
     @Test
-    void savesErrorWhenTemplateHasNoFieldsToEvaluate() {
-        Client client = clients.save(new Client(UUID.randomUUID(), "Empresa"));
-        Template template = templates.save(new Template(UUID.randomUUID(), client, "Plantilla vacía"));
-        carriers.create(client.getId(), template.getId(), "Naviera", "ABC");
+    void aRetryKeepsTheOriginalNumberIfTheReadingDiffers() {
+        TestAccounts.Account account = accounts.newCompany(Role.USER);
+        UUID clientId = account.client().getId();
+        UUID userId = account.user().getId();
+        UUID blId = processing.saveNew(clientId, userId, PDF, new ProcessingOutcome("ABC123", VALIDATED)).blId();
 
-        BlProcessingResult result = processing.process(client.getId(), "ABC123", Map.of());
+        processing.saveRetry(clientId, userId, blId, new ProcessingOutcome("XYZ999", VALIDATED));
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(result.validation().errorReason()).isEqualTo(ErrorReason.NO_EVALUABLE_FIELDS);
-        assertThat(attempts.findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(result.blId(), client.getId()))
-                .extracting(ValidationAttempt::getErrorReason)
-                .containsExactly(ErrorReason.NO_EVALUABLE_FIELDS);
+        assertThat(history.getHistory(clientId, blId).blNumber()).isEqualTo("ABC123");
     }
 
     @Test
-    void incompleteReadingDoesNotCreateABl() {
-        Client client = clients.save(new Client(UUID.randomUUID(), "Empresa"));
-        Template template = templates.save(new Template(UUID.randomUUID(), client, "Plantilla"));
-        fields.save(new TemplateField(UUID.randomUUID(), template, CONSIGNEE, "Nombre", "Empresa"));
-        carriers.create(client.getId(), template.getId(), "Naviera", "ABC");
-        entityManager.flush();
+    void anotherCompanyCannotSaveARetry() {
+        TestAccounts.Account owner = accounts.newCompany(Role.USER);
+        TestAccounts.Account other = accounts.newCompany(Role.USER);
+        UUID blId = processing.saveNew(owner.client().getId(), owner.user().getId(), PDF,
+                new ProcessingOutcome("ABC123", VALIDATED)).blId();
 
-        assertThatThrownBy(() -> processing.process(client.getId(), "ABC123", Map.of()))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_bls WHERE client_id = ?", Integer.class, client.getId()))
-                .isZero();
+        assertThatThrownBy(() -> processing.saveRetry(other.client().getId(), other.user().getId(), blId,
+                new ProcessingOutcome("ABC123", VALIDATED)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("El BL no está disponible");
     }
 }

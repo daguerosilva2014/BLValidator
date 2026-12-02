@@ -2,7 +2,7 @@
 
 Proyecto en desarrollo para validar Master Bills of Lading. Cada empresa se registra con su primer administrador e invita a su equipo; los datos de una empresa nunca son visibles para otra. Desde la interfaz web se configuran plantillas (campos esperados del Consignee y de Description of goods) y navieras (prefijo del número de BL), y se sube un BL en PDF: un modelo con visión (Gemini) lee el número y los campos, el backend los compara con la plantilla de la naviera y guarda el resultado y su historial en PostgreSQL.
 
-**Limitaciones actuales:** no hay envío de correos (los enlaces de invitación y recuperación aparecen en el log del backend, solo con el perfil `dev`), no hay auditoría, el límite de intentos vive en memoria, el PDF no se almacena, no hay reproceso ni aprobación manual, el historial no se elimina automáticamente y la lectura con Gemini todavía no se verificó con documentos reales.
+**Limitaciones actuales:** no hay envío de correos (los enlaces de invitación y recuperación aparecen en el log del backend, solo con el perfil `dev`), no hay auditoría general (solo se registra quién subió, reprocesó o aprobó cada intento), el límite de intentos vive en memoria, el historial de resultados no se elimina automáticamente (solo los PDF, a los 7 días) y la lectura con Gemini todavía no se verificó con documentos reales.
 
 ## Ejecutar en desarrollo
 
@@ -47,6 +47,8 @@ Abrí la dirección que muestra Vite. En desarrollo, Vite reenvía `/api` al bac
 
 **Prueba completa sugerida:** crear una empresa desde **Crear una empresa**, crear una plantilla con al menos un campo con valor esperado, crear una naviera cuyo prefijo coincida con el número del BL de prueba, ir a **BL procesados**, subir el PDF y revisar el detalle por campo. Sin `GEMINI_API_KEY`, el BL queda en `ERROR` con la causa "Falló el servicio de lectura", lo que permite probar el flujo sin consumir la API.
 
+**Revisión de un BL en `ERROR`:** desde el detalle se puede **Ver PDF**, **Reprocesar** (vuelve a leer el PDF guardado; por ejemplo, después de crear la naviera que faltaba o de configurar `GEMINI_API_KEY`) y, solo si el documento fue ilegible, **Aprobar manualmente** tras una confirmación. Cada acción agrega un intento al historial con su autor; los intentos anteriores no se modifican. No se pueden hacer dos reprocesos del mismo BL a la vez (el segundo recibe 409). El PDF se guarda en PostgreSQL y una tarea diaria (3:00) lo borra a los 7 días, configurable con `blvalidator.documents.retention`; después de eso el BL y sus resultados siguen visibles, pero ya no se puede ver ni reprocesar el documento.
+
 **Usuarios y permisos:** el ADMIN invita usuarios desde **Usuarios**; la persona elige su contraseña con el enlace (en desarrollo, copialo del log del backend). Un `USER` puede ver todo, crear plantillas, editar sus campos y procesar BL; solo el `ADMIN` crea o edita navieras y administra usuarios. Las sesiones duran 8 horas; **Cerrar sesión en todos los dispositivos**, cambiar la contraseña o deshabilitar al usuario invalidan los tokens anteriores. Tras 5 ingresos fallidos en 15 minutos para el mismo email e IP, el login responde 429.
 
 ## Pruebas
@@ -69,7 +71,10 @@ Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authoriza
 | `PUT/DELETE /templates/{id}/fields/{fieldId}` | Editar / borrar campo |
 | `GET/POST /carriers`, `PUT /carriers/{id}` | Listar navieras; crear y editar solo ADMIN |
 | `POST /processed-bls` | Subir un PDF (multipart, campo `file`) y procesarlo |
-| `GET /processed-bls`, `GET /processed-bls/{id}` | Historial y detalle de un BL |
+| `GET /processed-bls`, `GET /processed-bls/{id}` | Historial (último intento de cada BL) y detalle con todos los intentos |
+| `POST /processed-bls/{id}/reprocess` | Volver a leer y validar el PDF guardado de un BL en `ERROR`; 409 si no está en `ERROR`, si ya se está reprocesando o si el PDF se borró |
+| `POST /processed-bls/{id}/approve` | Aprobar manualmente un BL cuyo último intento es `ERROR` por documento ilegible; 409 en otro caso |
+| `GET /processed-bls/{id}/document` | El PDF original (`application/pdf`, `inline`, `no-store`); 404 si se borró o es de otra empresa |
 
 ## Abrir el backend en IntelliJ IDEA
 

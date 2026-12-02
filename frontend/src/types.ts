@@ -37,11 +37,16 @@ export type Attempt = {
   status: ValidationStatus
   errorReason: ErrorReason | null
   fields: FieldEvaluation[]
+  // null en los intentos anteriores al registro de autores.
+  createdByEmail: string | null
+  approvedManually: boolean
 }
 export type BlHistory = {
   blId: string
   blNumber: string | null
   attempts: Attempt[]
+  // false cuando el PDF ya se borró (se guarda 7 días).
+  documentAvailable: boolean
 }
 export type BlSummary = {
   blId: string

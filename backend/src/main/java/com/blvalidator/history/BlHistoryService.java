@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.blvalidator.auth.User;
+import com.blvalidator.auth.UserRepository;
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
 import com.blvalidator.common.NotFoundException;
@@ -22,13 +24,18 @@ public class BlHistoryService {
     private final ProcessedBlRepository bls;
     private final ValidationAttemptRepository attempts;
     private final StoredFieldResultRepository fieldResults;
+    private final BlDocumentRepository documents;
+    private final UserRepository users;
 
     public BlHistoryService(ClientRepository clients, ProcessedBlRepository bls,
-                            ValidationAttemptRepository attempts, StoredFieldResultRepository fieldResults) {
+                            ValidationAttemptRepository attempts, StoredFieldResultRepository fieldResults,
+                            BlDocumentRepository documents, UserRepository users) {
         this.clients = clients;
         this.bls = bls;
         this.attempts = attempts;
         this.fieldResults = fieldResults;
+        this.documents = documents;
+        this.users = users;
     }
 
     @Transactional
@@ -53,7 +60,8 @@ public class BlHistoryService {
         for (ValidationAttempt attempt : attempts.findAllByBlIdAndBlClientIdOrderByCreatedAtAsc(blId, clientId)) {
             history.add(getAttemptDetails(clientId, attempt));
         }
-        return new BlHistory(bl.getId(), bl.getBlNumber(), history);
+        return new BlHistory(bl.getId(), bl.getBlNumber(), history,
+                documents.existsByBlIdAndBlClientId(blId, clientId));
     }
 
     @Transactional(readOnly = true)
@@ -84,22 +92,50 @@ public class BlHistoryService {
             fields.add(new FieldEvaluation(result.getSection(), result.getName(), result.getExpectedValue(),
                     result.getFoundValue(), result.getResult()));
         }
+        String author = attempt.getCreatedBy() == null ? null : attempt.getCreatedBy().getEmail();
         return new AttemptDetails(attempt.getId(), attempt.getCreatedAt(), attempt.getStatus(),
-                attempt.getErrorReason(), fields);
+                attempt.getErrorReason(), fields, author, attempt.isApprovedManually());
     }
 
     @Transactional
     public ValidationAttempt saveAttempt(UUID clientId, UUID blId, ValidationResult validation) {
+        return saveAttempt(clientId, blId, null, validation);
+    }
+
+    /** {@code userId} es quien subió o reprocesó el documento; puede ser nulo solo en datos de prueba. */
+    @Transactional
+    public ValidationAttempt saveAttempt(UUID clientId, UUID blId, UUID userId, ValidationResult validation) {
         if (clientId == null || blId == null || validation == null) {
             throw new IllegalArgumentException("La empresa, el BL y el resultado son obligatorios");
         }
-        ProcessedBl bl = bls.findByIdAndClientId(blId, clientId)
-                .orElseThrow(() -> new NotFoundException("El BL no está disponible"));
+        ProcessedBl bl = findBl(clientId, blId);
+        User author = userId == null ? null : findUser(clientId, userId);
         ValidationAttempt attempt = attempts.save(
-                new ValidationAttempt(UUID.randomUUID(), bl, Instant.now(), validation));
+                new ValidationAttempt(UUID.randomUUID(), bl, Instant.now(), validation, author, false));
         for (FieldEvaluation field : validation.fields()) {
             fieldResults.save(new StoredFieldResult(UUID.randomUUID(), attempt, field));
         }
         return attempt;
+    }
+
+    /** Agrega un intento VALIDATED sin campos que registra quién aprobó el BL y cuándo. */
+    @Transactional
+    public ValidationAttempt saveManualApproval(UUID clientId, UUID blId, UUID userId) {
+        if (clientId == null || blId == null || userId == null) {
+            throw new IllegalArgumentException("La empresa, el BL y el usuario son obligatorios");
+        }
+        ValidationResult approved = new ValidationResult(ValidationResult.Status.VALIDATED, List.of(), null);
+        return attempts.save(new ValidationAttempt(UUID.randomUUID(), findBl(clientId, blId), Instant.now(),
+                approved, findUser(clientId, userId), true));
+    }
+
+    private ProcessedBl findBl(UUID clientId, UUID blId) {
+        return bls.findByIdAndClientId(blId, clientId)
+                .orElseThrow(() -> new NotFoundException("El BL no está disponible"));
+    }
+
+    private User findUser(UUID clientId, UUID userId) {
+        return users.findByIdAndClientId(userId, clientId)
+                .orElseThrow(() -> new NotFoundException("El usuario no está disponible"));
     }
 }
