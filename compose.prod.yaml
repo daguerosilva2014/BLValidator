@@ -1,0 +1,56 @@
+# Despliegue completo: base, backend y Caddy (frontend + HTTPS). Ver "Ejecutar como en producción" en el README.
+#   docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: blvalidator
+      POSTGRES_USER: ${DB_USERNAME:?Define DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+    # Sin "ports": la base solo es accesible desde la red interna de compose.
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      # "demo" escribe los enlaces de invitación y recuperación en el log (docker compose logs backend).
+      SPRING_PROFILES_ACTIVE: demo
+      DB_URL: jdbc:postgresql://db:5432/blvalidator
+      DB_USERNAME: ${DB_USERNAME:?Define DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET}
+      FRONTEND_URL: ${FRONTEND_URL:?Define FRONTEND_URL}
+      # Opcional: sin clave, los BL quedan en ERROR "Falló el servicio de lectura".
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    # Sin "ports": solo Caddy le habla, por la red interna.
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      # Certificados y claves de Caddy: si se pierden, hay que volver a emitirlos.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_prod_data:
+  caddy_data:
+  caddy_config:

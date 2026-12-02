@@ -4,7 +4,7 @@
 
 Proyecto en desarrollo para validar Master Bills of Lading. Cada empresa se registra con su primer administrador e invita a su equipo; los datos de una empresa nunca son visibles para otra. Desde la interfaz web se configuran plantillas (campos esperados del Consignee y de Description of goods) y navieras (prefijo del número de BL), y se sube un BL en PDF: un modelo con visión (Gemini) lee el número y los campos, el backend los compara con la plantilla de la naviera y guarda el resultado y su historial en PostgreSQL.
 
-**Limitaciones actuales:** no hay envío de correos (los enlaces de invitación y recuperación aparecen en el log del backend, solo con el perfil `dev`), no hay auditoría general (solo se registra quién subió, reprocesó o aprobó cada intento), el límite de intentos vive en memoria, el historial de resultados no se elimina automáticamente (solo los PDF, a los 7 días) y la lectura con Gemini todavía no se verificó con documentos reales.
+**Limitaciones actuales:** no hay envío de correos (los enlaces de invitación y recuperación aparecen en el log del backend, con los perfiles `dev` y `demo`), no hay auditoría general (solo se registra quién subió, reprocesó o aprobó cada intento), el límite de intentos vive en memoria, el historial de resultados no se elimina automáticamente (solo los PDF, a los 7 días) y la lectura con Gemini todavía no se verificó con documentos reales.
 
 ## Ejecutar en desarrollo
 
@@ -52,6 +52,24 @@ Abrí la dirección que muestra Vite. En desarrollo, Vite reenvía `/api` al bac
 **Revisión de un BL en `ERROR`:** desde el detalle se puede **Ver PDF**, **Reprocesar** (vuelve a leer el PDF guardado; por ejemplo, después de crear la naviera que faltaba o de configurar `GEMINI_API_KEY`) y, solo si el documento fue ilegible, **Aprobar manualmente** tras una confirmación. Cada acción agrega un intento al historial con su autor; los intentos anteriores no se modifican. No se pueden hacer dos reprocesos del mismo BL a la vez (el segundo recibe 409). El PDF se guarda en PostgreSQL y una tarea diaria (3:00) lo borra a los 7 días, configurable con `blvalidator.documents.retention`; después de eso el BL y sus resultados siguen visibles, pero ya no se puede ver ni reprocesar el documento.
 
 **Usuarios y permisos:** el ADMIN invita usuarios desde **Usuarios**; la persona elige su contraseña con el enlace (en desarrollo, copialo del log del backend). Un `USER` puede ver todo, crear plantillas, editar sus campos y procesar BL; solo el `ADMIN` crea o edita navieras y administra usuarios. Las sesiones duran 8 horas; **Cerrar sesión en todos los dispositivos**, cambiar la contraseña o deshabilitar al usuario invalidan los tokens anteriores. Tras 5 ingresos fallidos en 15 minutos para el mismo email e IP, el login responde 429.
+
+## Ejecutar como en producción (local)
+
+`compose.prod.yaml` levanta el sistema completo en contenedores: PostgreSQL, el backend (perfil `demo`) y **Caddy**, que sirve el frontend compilado, reenvía `/api` al backend y hace HTTPS. Solo Caddy publica puertos; la base y el backend quedan en la red interna de Docker.
+
+```bash
+cp .env.prod.example .env.prod      # completá DB_PASSWORD y JWT_SECRET (los comandos están en el archivo)
+docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
+```
+
+Abrí `https://localhost`. Caddy usa un certificado de su propia CA local, así que el navegador lo va a advertir: aceptá la excepción. Si el 80 o el 443 están ocupados, cambiá `HTTP_PORT` y `HTTPS_PORT` (y agregá el puerto a `FRONTEND_URL`, por ejemplo `https://localhost:8443`). Con puertos distintos de 80/443, entrá directo por HTTPS: la redirección automática de HTTP apunta al 443.
+
+- **Enlaces de invitación y recuperación:** `docker compose --env-file .env.prod -f compose.prod.yaml logs backend | grep DEMO`.
+- **Backup:** `deploy/backup.sh` genera `backups/blvalidator-AAAAMMDD-HHMMSS.dump` (formato de `pg_dump -Fc`).
+- **Restauración:** `deploy/restore.sh backups/<archivo>.dump`. **Reemplaza todos los datos actuales**, por eso pide escribir `RESTAURAR`. Detiene el backend mientras restaura.
+- **Bajar todo:** `docker compose --env-file .env.prod -f compose.prod.yaml down`. Con `-v` se **borran los datos** y los certificados.
+
+**En un servidor (VPS):** instalá Docker, apuntá un registro DNS de tu dominio a la IP del servidor, abrí los puertos 80 y 443, y en `.env.prod` poné `SITE_ADDRESS=tu.dominio.com` y `FRONTEND_URL=https://tu.dominio.com`. Caddy pide y renueva el certificado de Let's Encrypt solo. Programá `deploy/backup.sh` con `cron` y copiá los archivos de `backups/` fuera del servidor.
 
 ## Pruebas
 

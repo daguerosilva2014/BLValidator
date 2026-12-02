@@ -174,6 +174,8 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
     })
   }
   if (method === 'POST' && path === '/processed-bls') {
+    // Simula a Caddy cortando un archivo grande: 413 sin cuerpo.
+    if (!backend.uploadResult) return Promise.resolve(new Response(null, { status: 413 }))
     backend.bls.push(backend.uploadResult!)
     return json(201, backend.uploadResult)
   }
@@ -457,6 +459,16 @@ describe('BL procesados', () => {
 
     expect(await screen.findByText(/Falló el servicio de lectura/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'BL sin número' })).toBeTruthy()
+  })
+
+  it('explica el límite de tamaño aunque el proxy responda sin cuerpo', async () => {
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
+    await screen.findByText('Todavía no se procesó ningún BL.')
+
+    uploadPdf()
+
+    expect(await screen.findByText('El archivo supera el tamaño máximo de 20 MB.')).toBeTruthy()
   })
 
   async function openBl(bl: BlHistory) {

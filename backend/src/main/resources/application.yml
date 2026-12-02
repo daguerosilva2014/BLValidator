@@ -1,3 +1,8 @@
+server:
+  # Detrás de Caddy, la IP de la persona llega en X-Forwarded-For. Tomcat solo le cree a ese header si
+  # viene de un proxy con IP privada; sin esto, el límite de intentos vería a todos con la IP de Caddy.
+  forward-headers-strategy: native
+
 spring:
   application:
     name: blvalidator

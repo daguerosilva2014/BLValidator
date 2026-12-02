@@ -1,0 +1,29 @@
+# Con SITE_ADDRESS=localhost, Caddy emite un certificado de su propia CA local.
+# Con un dominio real (SITE_ADDRESS=midominio.com), lo pide a Let's Encrypt y lo renueva solo.
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# Los enlaces de invitación y recuperación llevan el token en la URL: no se envían a otros sitios.
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# La API va al backend, que no está expuesto fuera de la red de Docker.
+	handle /api/* {
+		# Un poco más que los 20 MB que acepta el backend, para que el error lo dé la API (413 con su mensaje).
+		request_body {
+			max_size 21MB
+		}
+		reverse_proxy backend:8080
+	}
+
+	# Todo lo demás es la SPA: si el archivo no existe, se devuelve index.html y React decide qué mostrar.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

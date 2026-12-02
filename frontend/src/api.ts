@@ -79,6 +79,10 @@ async function errorMessage(response: Response): Promise<string> {
   } catch {
     // El cuerpo no es JSON: por ejemplo, el proxy de Vite cuando el backend está apagado.
   }
+  // Caddy corta los archivos de más de 21 MB antes de que lleguen al backend, y responde sin cuerpo.
+  if (response.status === 413) {
+    return 'El archivo supera el tamaño máximo de 20 MB.'
+  }
   if (response.status >= 500) {
     return 'El servidor no responde. Verificá que el backend esté en ejecución.'
   }
