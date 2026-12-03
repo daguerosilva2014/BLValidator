@@ -32,6 +32,11 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
         <dependency>
+            <!-- Expone /actuator/health para el healthcheck de Docker. Solo se habilita ese endpoint. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
             <!-- Valida la firma y la expiración del JWT (HS256) y aporta el codificador Nimbus. -->
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>

@@ -32,6 +32,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      # Margen para que arranque Spring y corran las migraciones: los fallos en este lapso no cuentan.
+      start_period: 60s
     # Sin "ports": solo Caddy le habla, por la red interna.
     restart: unless-stopped
 
@@ -47,7 +54,9 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - backend
+      # Caddy arranca cuando el backend responde, así no devuelve 502 durante el arranque.
+      backend:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

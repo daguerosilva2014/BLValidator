@@ -19,6 +19,17 @@ spring:
       max-file-size: 20MB
       max-request-size: 21MB
 
+management:
+  endpoints:
+    web:
+      exposure:
+        # Solo el estado de salud: env, beans, heapdump y el resto exponen datos internos.
+        include: health
+  endpoint:
+    health:
+      # Responde {"status":"UP"} sin revelar qué componentes hay ni sus versiones.
+      show-details: never
+
 blvalidator:
   jwt:
     # Clave para firmar los JWT (HS256), de al menos 32 bytes. Sin ella la aplicación no arranca.

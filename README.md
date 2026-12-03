@@ -64,6 +64,7 @@ docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
 
 Abrí `https://localhost`. Caddy usa un certificado de su propia CA local, así que el navegador lo va a advertir: aceptá la excepción. Si el 80 o el 443 están ocupados, cambiá `HTTP_PORT` y `HTTPS_PORT` (y agregá el puerto a `FRONTEND_URL`, por ejemplo `https://localhost:8443`). Con puertos distintos de 80/443, entrá directo por HTTPS: la redirección automática de HTTP apunta al 443.
 
+- **Estado:** `docker compose --env-file .env.prod -f compose.prod.yaml ps` muestra el backend como `healthy` cuando responde su `/actuator/health`, que incluye la conexión a la base. Caddy recién arranca entonces. Ese endpoint solo es accesible dentro de la red de Docker.
 - **Enlaces de invitación y recuperación:** `docker compose --env-file .env.prod -f compose.prod.yaml logs backend | grep DEMO`.
 - **Backup:** `deploy/backup.sh` genera `backups/blvalidator-AAAAMMDD-HHMMSS.dump` (formato de `pg_dump -Fc`).
 - **Restauración:** `deploy/restore.sh backups/<archivo>.dump`. **Reemplaza todos los datos actuales**, por eso pide escribir `RESTAURAR`. Detiene el backend mientras restaura.
