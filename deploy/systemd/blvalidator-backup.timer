@@ -1,0 +1,11 @@
+# Dispara blvalidator-backup.service todos los días a las 03:00 (hora del servidor).
+[Unit]
+Description=Backup diario de la base de BLValidator
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+# Si el servidor estaba apagado a esa hora, el backup corre apenas arranca.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

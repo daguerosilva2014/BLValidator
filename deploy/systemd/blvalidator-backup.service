@@ -1,0 +1,15 @@
+# Ejecuta deploy/backup.sh una vez. Lo dispara blvalidator-backup.timer.
+# Instalación y comprobación: ver "En un servidor (VPS)" en el README.
+[Unit]
+Description=Backup de la base de BLValidator
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# Cambiá /opt/blvalidator por la carpeta donde clonaste el proyecto (la que tiene .env.prod).
+WorkingDirectory=/opt/blvalidator
+ExecStart=/opt/blvalidator/deploy/backup.sh
+# Corre como root. Para usar otro usuario, tiene que pertenecer al grupo docker:
+# User=deploy
+# Environment=BACKUP_RETENTION_DAYS=14

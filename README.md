@@ -66,11 +66,25 @@ Abrí `https://localhost`. Caddy usa un certificado de su propia CA local, así 
 
 - **Estado:** `docker compose --env-file .env.prod -f compose.prod.yaml ps` muestra el backend como `healthy` cuando responde su `/actuator/health`, que incluye la conexión a la base. Caddy recién arranca entonces. Ese endpoint solo es accesible dentro de la red de Docker.
 - **Enlaces de invitación y recuperación:** `docker compose --env-file .env.prod -f compose.prod.yaml logs backend | grep DEMO`.
-- **Backup:** `deploy/backup.sh` genera `backups/blvalidator-AAAAMMDD-HHMMSS.dump` (formato de `pg_dump -Fc`).
+- **Backup:** `deploy/backup.sh` genera `backups/blvalidator-AAAAMMDD-HHMMSS.dump` (formato de `pg_dump -Fc`). Después de un backup exitoso, borra los de más de 14 días; para cambiar el plazo usá `BACKUP_RETENTION_DAYS`. Si el backup falla, no borra nada.
 - **Restauración:** `deploy/restore.sh backups/<archivo>.dump`. **Reemplaza todos los datos actuales**, por eso pide escribir `RESTAURAR`. Detiene el backend mientras restaura.
 - **Bajar todo:** `docker compose --env-file .env.prod -f compose.prod.yaml down`. Con `-v` se **borran los datos** y los certificados.
 
-**En un servidor (VPS):** instalá Docker, apuntá un registro DNS de tu dominio a la IP del servidor, abrí los puertos 80 y 443, y en `.env.prod` poné `SITE_ADDRESS=tu.dominio.com` y `FRONTEND_URL=https://tu.dominio.com`. Caddy pide y renueva el certificado de Let's Encrypt solo. Programá `deploy/backup.sh` con `cron` y copiá los archivos de `backups/` fuera del servidor.
+**En un servidor (VPS):** instalá Docker, apuntá un registro DNS de tu dominio a la IP del servidor, abrí los puertos 80 y 443, y en `.env.prod` poné `SITE_ADDRESS=tu.dominio.com` y `FRONTEND_URL=https://tu.dominio.com`. Caddy pide y renueva el certificado de Let's Encrypt solo.
+
+**Backup diario con systemd:** en `deploy/systemd/` hay un servicio y un timer que corren `backup.sh` todos los días a las 03:00. Si el servidor estaba apagado a esa hora, el backup corre al arrancar.
+
+```bash
+sudo cp deploy/systemd/blvalidator-backup.* /etc/systemd/system/
+sudo nano /etc/systemd/system/blvalidator-backup.service   # cambiá /opt/blvalidator por la carpeta del proyecto
+sudo systemctl daemon-reload
+sudo systemctl enable --now blvalidator-backup.timer
+sudo systemctl start blvalidator-backup        # probarlo ya, sin esperar a las 03:00
+systemctl list-timers blvalidator-backup       # próxima ejecución
+journalctl -u blvalidator-backup               # salida de cada backup
+```
+
+Los backups quedan en el mismo disco que la base: **copialos también fuera del servidor** (por ejemplo, con `rsync` o `rclone` a otro equipo o a un almacenamiento externo). Si se pierde el disco, se pierden los dos.
 
 ## Pruebas
 
