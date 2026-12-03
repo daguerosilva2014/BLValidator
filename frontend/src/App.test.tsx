@@ -184,8 +184,12 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
     if (!bl) return json(404, { detail: 'El BL no está disponible' })
     const latest = bl.attempts.at(-1)!
     if (match[2] === 'document') {
+      // Cuerpo como texto y no como Blob: el Blob de jsdom no es el de Node, y el Response de Node 22
+      // (undici) lo rechaza. En Node 26 pasaba, y por eso el test solo fallaba en la CI.
       return bl.documentAvailable
-        ? Promise.resolve(new Response(new Blob(['%PDF-1.4']), { status: 200 }))
+        ? Promise.resolve(
+            new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } }),
+          )
         : json(404, { detail: 'El documento no está disponible' })
     }
     if (match[2] === 'reprocess') {

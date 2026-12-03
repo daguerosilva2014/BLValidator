@@ -1,5 +1,6 @@
 # Etapa 1: compilar el frontend. Node solo se usa para generar los archivos estáticos.
-FROM node:22-alpine AS build
+# Misma versión mayor que frontend/.nvmrc.
+FROM node:26-alpine AS build
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci

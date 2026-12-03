@@ -8,7 +8,7 @@ Proyecto en desarrollo para validar Master Bills of Lading. Cada empresa se regi
 
 ## Ejecutar en desarrollo
 
-Requisitos: Java 21, Maven, Docker, y Node.js 20.19 o 22.12 en adelante.
+Requisitos: Java 21, Maven, Docker y Node.js 26 (la versión está en `frontend/.nvmrc` y es la misma que usan la CI y la imagen Docker; el mínimo soportado es 22.12).
 
 **1. Variables locales.** Crear un archivo `.env` en la raíz (está en `.gitignore`, nunca se sube):
 
