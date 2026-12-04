@@ -20,9 +20,13 @@ DB_PORT=5432
 DB_URL=jdbc:postgresql://localhost:5432/blvalidator
 JWT_SECRET=una-clave-aleatoria-de-al-menos-32-bytes
 FRONTEND_URL=http://localhost:5173
+MAILBOX_ENCRYPTION_PASSWORD=otra-clave-aleatoria-de-al-menos-32-caracteres
+MAILBOX_ENCRYPTION_SALT=una-sal-hexadecimal
 ```
 
 `JWT_SECRET` firma las sesiones: generala con `openssl rand -base64 48` y no la compartas. Cambiarla invalida todas las sesiones abiertas.
+
+`MAILBOX_ENCRYPTION_PASSWORD` y `MAILBOX_ENCRYPTION_SALT` cifran las contraseñas de las casillas IMAP (AES-256-GCM). Generalas con `openssl rand -base64 48` y `openssl rand -hex 16`. Sin ellas la aplicación no arranca. Si las perdés o las cambiás, las contraseñas guardadas ya no se pueden descifrar y hay que volver a cargarlas. Guardalas fuera del servidor: los backups de la base no las incluyen.
 
 Si el puerto 5432 ya lo usa otro PostgreSQL, cambiá `DB_PORT` y el puerto de `DB_URL` (por ejemplo, 5435). La contraseña se fija al crear el volumen la primera vez; si la cambiás después, hay que recrear el volumen (`docker compose down -v`, que **borra los datos**).
 
@@ -106,9 +110,14 @@ Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authoriza
 | `POST /templates/{id}/fields` | Agregar campo |
 | `PUT/DELETE /templates/{id}/fields/{fieldId}` | Editar / borrar campo |
 | `GET/POST /carriers`, `PUT /carriers/{id}` | Listar navieras; crear y editar solo ADMIN |
+| `GET/POST /mailboxes`, `PUT/DELETE /mailboxes/{id}` | Solo ADMIN: casillas IMAP (`name`, `host`, `port` = 993, `username`, `password`, `folder` = `INBOX`). Solo IMAPS (TLS). La contraseña se guarda cifrada y nunca se devuelve; en `PUT`, si se omite, se conserva. 409 si la casilla (servidor, usuario y carpeta) ya existe |
+| `POST /mailboxes/{id}/connection-test` | Solo ADMIN: prueba la conexión y la carpeta. Siempre 200 con `{ success, message }`; el mensaje no incluye datos sensibles. Rechaza servidores con direcciones internas |
+
+**Ingesta por correo.** En la interfaz, un ADMIN gestiona las casillas en **Configuración → Casillas**: alta, edición, prueba de conexión y el resultado del último sondeo. Los BL que llegaron por correo se ven en el historial con un ícono de sobre y "recibido por correo de …".
+ Cada 2 minutos (`blvalidator.mailbox.poll-interval`), el backend revisa cada casilla. Toma los correos **no leídos** recibidos después de dar de alta la casilla (según la fecha del servidor, `INTERNALDATE`), como máximo 20 por ciclo, y procesa cada adjunto PDF de hasta 20 MB como un BL independiente, sin autor en el historial. El correo se marca como leído solo cuando todos sus PDF quedaron registrados; los correos sin PDF quedan sin leer. Un adjunto ya ingresado (mismo Message-ID y mismo contenido) no se vuelve a procesar aunque se marque el correo como no leído. `GET /mailboxes` devuelve `lastCheckedAt` y `lastError` (nulo si el último sondeo salió bien). Ojo: un correo que una persona lee antes que el sistema ya no se procesa.
 | `POST /processed-bls` | Subir un PDF (multipart, campo `file`) y procesarlo |
 | `GET /processed-bls?page=0&size=20` | Historial paginado: el último intento de cada BL, el más reciente primero. Devuelve `{ items, page, size, totalItems, totalPages }`; `size` va de 1 a 100 |
-| `GET /processed-bls/{id}` | Detalle de un BL con todos sus intentos |
+| `GET /processed-bls/{id}` | Detalle de un BL con todos sus intentos, `source` (`UPLOAD` o `EMAIL`) y `receivedFrom` (el remitente, si llegó por correo) |
 | `POST /processed-bls/{id}/reprocess` | Volver a leer y validar el PDF guardado de un BL en `ERROR`; 409 si no está en `ERROR`, si ya se está reprocesando o si el PDF se borró |
 | `POST /processed-bls/{id}/approve` | Aprobar manualmente un BL cuyo último intento es `ERROR` por documento ilegible; 409 en otro caso |
 | `GET /processed-bls/{id}/document` | El PDF original (`application/pdf`, `inline`, `no-store`); 404 si se borró o es de otra empresa |

@@ -802,6 +802,61 @@ input::placeholder {
 .carrier-grid {
   grid-template-columns: 1.4fr 0.7fr 1.3fr;
 }
+.mailboxes-panel {
+  margin-top: 22px;
+}
+.mailboxes-header {
+  padding: 21px 24px;
+}
+.mailboxes-header p {
+  max-width: 62ch;
+}
+.mailbox-form {
+  margin: 0 24px 18px;
+}
+.mailbox-grid {
+  grid-template-columns: 1.2fr 1.4fr 0.6fr;
+}
+.mailbox-account {
+  display: grid;
+  gap: 2px;
+}
+.mailbox-status {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+}
+.mailbox-status-ok {
+  color: #286c50;
+}
+.mailbox-status-error {
+  color: #8b3f35;
+  font-weight: 600;
+}
+td .success-message,
+td .error-message {
+  margin: 6px 0 0;
+  padding: 6px 9px;
+}
+.table-link-danger {
+  color: #a0473b;
+}
+.table-link-danger:hover {
+  color: #7a2f25;
+}
+/* El ícono de origen ocupa el padding derecho de la celda: la tabla del historial ya llena su ancho
+   y un elemento más en el flujo la haría desbordar. */
+.bl-number {
+  position: relative;
+}
+.bl-source-icon {
+  position: absolute;
+  top: 50%;
+  right: -20px;
+  transform: translateY(-50%);
+  color: #5b7569;
+}
 .form-hint {
   margin-top: 9px;
   color: #60736a;
@@ -976,6 +1031,12 @@ td {
   }
   .carrier-form {
     margin: 0 16px 15px;
+  }
+  .mailbox-form {
+    margin: 0 16px 15px;
+  }
+  .mailbox-grid {
+    grid-template-columns: 1fr;
   }
   .form-grid {
     grid-template-columns: 1fr;

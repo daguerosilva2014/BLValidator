@@ -13,3 +13,13 @@ blvalidator:
     # Solo para pruebas.
     secret: clave-de-pruebas-de-al-menos-32-bytes-0123456789
   frontend-url: http://localhost:5173
+  mailbox:
+    encryption:
+      # Solo para pruebas.
+      password: clave-de-pruebas-para-casillas-0123456789
+      salt: 0123456789abcdef0123456789abcdef
+    # GreenMail escucha en localhost y usa un certificado autofirmado.
+    allow-private-hosts: true
+    trust-all-certificates: true
+    # Los tests llaman al sondeo directamente: la tarea programada no debe correr en paralelo.
+    polling-enabled: false

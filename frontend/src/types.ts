@@ -13,7 +13,23 @@ export type Carrier = {
   prefix: string
   templateId: string
 }
-export type View = 'processed' | 'templates' | 'carriers' | 'users'
+export type View = 'processed' | 'templates' | 'carriers' | 'mailboxes' | 'users'
+
+export type Mailbox = {
+  id: string
+  name: string
+  host: string
+  port: number
+  username: string
+  folder: string
+  connectedAt: string
+  // null mientras el sondeo automático no la revisó.
+  lastCheckedAt: string | null
+  // null si la última revisión salió bien.
+  lastError: string | null
+}
+export type ConnectionTestResult = { success: boolean; message: string }
+export type BlSource = 'UPLOAD' | 'EMAIL'
 
 export type ValidationStatus = 'VALIDATED' | 'REJECTED' | 'ERROR'
 export type ErrorReason =
@@ -47,6 +63,9 @@ export type BlHistory = {
   attempts: Attempt[]
   // false cuando el PDF ya se borró (se guarda 7 días).
   documentAvailable: boolean
+  source: BlSource
+  // Remitente del correo, si llegó por una casilla.
+  receivedFrom: string | null
 }
 export type PageResponse<T> = {
   items: T[]
@@ -61,6 +80,7 @@ export type BlSummary = {
   processedAt: string
   status: ValidationStatus
   errorReason: ErrorReason | null
+  source: BlSource
 }
 
 export type Role = 'ADMIN' | 'USER'

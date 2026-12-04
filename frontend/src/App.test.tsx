@@ -14,6 +14,7 @@ import type {
   Attempt,
   BlHistory,
   Carrier,
+  Mailbox,
   Template,
   UserSummary,
 } from './types'
@@ -24,6 +25,9 @@ type FakeBackend = {
   carriers: Carrier[]
   bls: BlHistory[]
   users: UserSummary[]
+  mailboxes: Mailbox[]
+  // Último cuerpo recibido en PUT /mailboxes/{id}, para verificar qué se envió.
+  lastMailboxUpdate?: Record<string, unknown>
   // token -> cuenta; borrar una entrada simula una sesión invalidada en el servidor.
   sessions: Record<string, Account>
   uploadResult?: BlHistory
@@ -152,6 +156,42 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
       : [...backend.carriers, carrier]
     return json(match[1] ? 200 : 201, carrier)
   }
+  if (method === 'GET' && path === '/mailboxes') return json(200, backend.mailboxes)
+  if (method === 'POST' && path === '/mailboxes') {
+    if (!body.password) return json(400, { detail: 'La contraseña de la casilla es obligatoria' })
+    const { password: _password, ...data } = body
+    const mailbox: Mailbox = {
+      id: `m${++nextId}`,
+      ...data,
+      connectedAt: '2026-12-03T10:00:00Z',
+      lastCheckedAt: null,
+      lastError: null,
+    }
+    backend.mailboxes.push(mailbox)
+    return json(201, mailbox)
+  }
+  if ((match = path.match(/^\/mailboxes\/([^/]+)(\/connection-test)?$/))) {
+    const mailbox = backend.mailboxes.find((m) => m.id === match![1])
+    if (!mailbox) return json(404, { detail: 'La casilla no está disponible' })
+    if (match[2]) {
+      return json(
+        200,
+        mailbox.host === 'imap.ejemplo.com'
+          ? { success: true, message: 'Conexión exitosa' }
+          : { success: false, message: 'No se pudo conectar al servidor: revisá el host y el puerto' },
+      )
+    }
+    if (method === 'PUT') {
+      backend.lastMailboxUpdate = body
+      const { password: _password, ...data } = body
+      Object.assign(mailbox, data)
+      return json(200, mailbox)
+    }
+    if (method === 'DELETE') {
+      backend.mailboxes = backend.mailboxes.filter((m) => m.id !== mailbox.id)
+      return json(204)
+    }
+  }
   if (method === 'GET' && path === '/processed-bls') {
     const page = Number(url.searchParams.get('page') ?? 0)
     const size = Number(url.searchParams.get('size') ?? 20)
@@ -163,6 +203,7 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
         processedAt: latest.createdAt,
         status: latest.status,
         errorReason: latest.errorReason,
+        source: bl.source,
       }
     })
     return json(200, {
@@ -223,6 +264,7 @@ beforeEach(() => {
   backend = {
     down: false,
     bls: [],
+    mailboxes: [],
     users: [
       { id: admin.userId, email: admin.email, role: 'ADMIN', enabled: true, pending: false },
     ],
@@ -421,6 +463,8 @@ describe('BL procesados', () => {
         },
       ],
       documentAvailable: true,
+      source: 'UPLOAD',
+      receivedFrom: null,
     }
     await renderLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
@@ -455,6 +499,8 @@ describe('BL procesados', () => {
           },
         ],
         documentAvailable: true,
+        source: 'UPLOAD',
+        receivedFrom: null,
       },
     ]
     await renderLoaded()
@@ -491,6 +537,8 @@ describe('BL procesados', () => {
         attempt({ id: 'a3', status: 'ERROR', errorReason: 'CARRIER_NOT_FOUND' }),
       ],
       documentAvailable: true,
+      source: 'UPLOAD',
+      receivedFrom: null,
     })
     expect(within(detail).queryByRole('button', { name: /Aprobar manualmente/ })).toBeNull()
 
@@ -514,6 +562,8 @@ describe('BL procesados', () => {
         attempt({ id: 'a4', status: 'ERROR', errorReason: 'DOCUMENT_UNREADABLE' }),
       ],
       documentAvailable: true,
+      source: 'UPLOAD',
+      receivedFrom: null,
     })
 
     fireEvent.click(await within(detail).findByRole('button', { name: /Aprobar manualmente/ }))
@@ -544,6 +594,8 @@ describe('BL procesados', () => {
       blNumber: 'ATL123',
       attempts: [attempt({ id: 'a5' })],
       documentAvailable: true,
+      source: 'UPLOAD',
+      receivedFrom: null,
     })
 
     fireEvent.click(within(detail).getByRole('button', { name: /Ver PDF/ }))
@@ -560,6 +612,8 @@ describe('BL procesados', () => {
         attempt({ id: 'a6', status: 'ERROR', errorReason: 'READING_SERVICE_FAILED' }),
       ],
       documentAvailable: false,
+      source: 'UPLOAD',
+      receivedFrom: null,
     })
 
     expect(
@@ -577,6 +631,8 @@ describe('BL procesados', () => {
       blNumber: `PAG${String(i).padStart(3, '0')}`,
       attempts: [attempt({ id: `ap${i}` })],
       documentAvailable: true,
+      source: 'UPLOAD',
+      receivedFrom: null,
     }))
     await renderLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
@@ -594,6 +650,132 @@ describe('BL procesados', () => {
     expect(
       (within(list).getByRole('button', { name: 'Siguiente' }) as HTMLButtonElement).disabled,
     ).toBe(true)
+  })
+})
+
+describe('casillas de correo', () => {
+  function mailbox(overrides: Partial<Mailbox> = {}): Mailbox {
+    return {
+      id: 'm-bl',
+      name: 'BL de importación',
+      host: 'imap.ejemplo.com',
+      port: 993,
+      username: 'bl@ejemplo.com',
+      folder: 'INBOX',
+      connectedAt: '2026-12-03T10:00:00Z',
+      lastCheckedAt: '2026-12-03T10:02:00Z',
+      lastError: null,
+      ...overrides,
+    }
+  }
+
+  async function openMailboxes() {
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Casillas' }))
+    return screen.findByRole('region', { name: 'Lista de casillas' })
+  }
+
+  it('un ADMIN agrega una casilla y la ve en la tabla', async () => {
+    await openMailboxes()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nueva casilla' }))
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'BL de importación' } })
+    fireEvent.change(screen.getByLabelText('Servidor IMAP'), { target: { value: 'imap.ejemplo.com' } })
+    fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'bl@ejemplo.com' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar casilla' }))
+    expect(await screen.findByText('Ingresá la contraseña de la casilla.')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'clave-imap' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar casilla' }))
+
+    expect(await screen.findByText('Casilla agregada.')).toBeTruthy()
+    const table = screen.getByRole('region', { name: 'Lista de casillas' })
+    expect(within(table).getByText('imap.ejemplo.com:993 · INBOX')).toBeTruthy()
+    expect(within(table).getByText('Sin revisar todavía')).toBeTruthy()
+    expect(backend.mailboxes[0].port).toBe(993)
+  })
+
+  it('prueba la conexión y muestra el mensaje del backend', async () => {
+    backend.mailboxes = [mailbox(), mailbox({ id: 'm-mal', name: 'Mal escrita', host: 'imap.mal.com' })]
+    const table = await openMailboxes()
+
+    const good = (await within(table).findByText('BL de importación')).closest('tr')!
+    fireEvent.click(within(good).getByRole('button', { name: 'Probar conexión' }))
+    expect(await within(good).findByText('Conexión exitosa')).toBeTruthy()
+
+    const bad = within(table).getByText('Mal escrita').closest('tr')!
+    fireEvent.click(within(bad).getByRole('button', { name: 'Probar conexión' }))
+    expect(
+      await within(bad).findByText('No se pudo conectar al servidor: revisá el host y el puerto'),
+    ).toBeTruthy()
+  })
+
+  it('al editar sin escribir la contraseña no la envía', async () => {
+    backend.mailboxes = [mailbox()]
+    const table = await openMailboxes()
+    const row = (await within(table).findByText('BL de importación')).closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: 'Editar' }))
+    expect(
+      screen.getByPlaceholderText('Dejala vacía para conservar la actual'),
+    ).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'BL renombrada' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await screen.findByText('Casilla actualizada.')).toBeTruthy()
+    expect(backend.lastMailboxUpdate).toMatchObject({ name: 'BL renombrada' })
+    expect(backend.lastMailboxUpdate).not.toHaveProperty('password')
+  })
+
+  it('muestra el error del último sondeo y elimina una casilla después de confirmar', async () => {
+    backend.mailboxes = [mailbox({ lastError: 'El servidor rechazó el usuario o la contraseña' })]
+    const table = await openMailboxes()
+    expect(
+      await within(table).findByText('El servidor rechazó el usuario o la contraseña'),
+    ).toBeTruthy()
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Eliminar' }))
+    const confirm = within(table).getByRole('group', {
+      name: 'Confirmar eliminación de BL de importación',
+    })
+    expect(backend.mailboxes).toHaveLength(1)
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Confirmar' }))
+
+    expect(await screen.findByText('Casilla eliminada.')).toBeTruthy()
+    expect(within(table).getByText('Todavía no hay casillas.')).toBeTruthy()
+  })
+
+  it('un USER no ve las casillas', async () => {
+    sessionStorage.setItem('blvalidator.token', 'token-u-user')
+    backend.sessions = { 'token-u-user': operator }
+    await renderLoaded()
+
+    expect(screen.queryByRole('button', { name: 'Casillas' })).toBeNull()
+  })
+
+  it('el historial indica qué BL llegaron por correo y de quién', async () => {
+    backend.bls = [
+      {
+        blId: 'bl-correo',
+        blNumber: 'ATL555',
+        attempts: [
+          attempt({ status: 'ERROR', errorReason: 'CARRIER_NOT_FOUND', createdByEmail: null }),
+        ],
+        documentAvailable: true,
+        source: 'EMAIL',
+        receivedFrom: 'agencia@ejemplo.com',
+      },
+    ]
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
+
+    const list = await screen.findByRole('region', { name: 'Lista de BL procesados' })
+    expect(await within(list).findByRole('img', { name: 'Recibido por correo' })).toBeTruthy()
+    fireEvent.click(within(list).getByRole('button', { name: 'Ver detalle' }))
+    const detail = await screen.findByRole('region', { name: 'Detalle del BL' })
+    expect(
+      await within(detail).findByText(/recibido por correo de agencia@ejemplo\.com/),
+    ).toBeTruthy()
   })
 })
 

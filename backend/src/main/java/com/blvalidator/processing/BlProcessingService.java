@@ -37,13 +37,28 @@ public class BlProcessingService {
         this.clock = clock;
     }
 
-    /** Crea el BL con su PDF y su primer intento. */
+    /** Crea un BL subido por una persona, con su PDF y su primer intento. {@code userId} es quien lo subió. */
     @Transactional
     public BlProcessingResult saveNew(UUID clientId, UUID userId, byte[] pdf, ProcessingOutcome outcome) {
-        if (userId == null || pdf == null || pdf.length == 0 || outcome == null) {
-            throw new IllegalArgumentException("El usuario, el PDF y el resultado son obligatorios");
+        return save(clientId, userId, pdf, outcome, null, false);
+    }
+
+    /** Crea un BL recibido por correo: sin autor y con el remitente como origen. */
+    @Transactional
+    public BlProcessingResult saveReceivedByEmail(UUID clientId, byte[] pdf, ProcessingOutcome outcome,
+                                                  String sender) {
+        return save(clientId, null, pdf, outcome, sender, true);
+    }
+
+    private BlProcessingResult save(UUID clientId, UUID userId, byte[] pdf, ProcessingOutcome outcome,
+                                    String sender, boolean receivedByEmail) {
+        if (pdf == null || pdf.length == 0 || outcome == null) {
+            throw new IllegalArgumentException("El PDF y el resultado son obligatorios");
         }
         ProcessedBl bl = history.createBl(clientId, outcome.blNumber());
+        if (receivedByEmail) {
+            bl.markReceivedByEmail(sender);
+        }
         documents.save(new BlDocument(bl, pdf, clock.instant()));
         ValidationAttempt attempt = history.saveAttempt(clientId, bl.getId(), userId, outcome.validation());
         return new BlProcessingResult(bl.getId(), attempt.getId(), outcome.validation());

@@ -8,5 +8,5 @@ import com.blvalidator.validation.ValidationResult;
 
 /** Estado del último intento de un BL, para listados. */
 public record BlSummary(UUID blId, String blNumber, Instant processedAt, ValidationResult.Status status,
-                        ErrorReason errorReason) {
+                        ErrorReason errorReason, BlSource source) {
 }

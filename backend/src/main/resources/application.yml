@@ -40,3 +40,10 @@ blvalidator:
   documents:
     # Cuánto se guarda cada PDF antes de que la tarea diaria lo borre.
     retention: 7d
+  mailbox:
+    encryption:
+      # Cifran las contraseñas de las casillas IMAP. Si se pierden o cambian, hay que volver a cargarlas.
+      password: ${MAILBOX_ENCRYPTION_PASSWORD}
+      salt: ${MAILBOX_ENCRYPTION_SALT}
+    # Cada cuánto se revisan las casillas, contado desde el fin del ciclo anterior.
+    poll-interval: PT2M

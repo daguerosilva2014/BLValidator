@@ -104,8 +104,9 @@ class BlHistoryServiceTest {
 
         assertThat(history.listSummaries(client.getId(), 0, 20).items()).containsExactly(
                 new BlSummary(newer.getId(), null, base.plusSeconds(120), ValidationResult.Status.ERROR,
-                        ErrorReason.READING_SERVICE_FAILED),
-                new BlSummary(older.getId(), "ABC1", base.plusSeconds(60), ValidationResult.Status.VALIDATED, null));
+                        ErrorReason.READING_SERVICE_FAILED, BlSource.UPLOAD),
+                new BlSummary(older.getId(), "ABC1", base.plusSeconds(60), ValidationResult.Status.VALIDATED, null,
+                        BlSource.UPLOAD));
     }
 
     @Test

@@ -7,6 +7,8 @@ import java.util.UUID;
 import com.blvalidator.client.Client;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -28,6 +30,13 @@ public class ProcessedBl {
 
     @Column(name = "processing_started_at")
     private Instant processingStartedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private BlSource source = BlSource.UPLOAD;
+
+    @Column(name = "received_from", length = 320)
+    private String receivedFrom;
 
     protected ProcessedBl() {
     }
@@ -64,6 +73,13 @@ public class ProcessedBl {
         this.processingStartedAt = null;
     }
 
+    /** {@code sender} es la dirección del remitente; puede ser nula si el correo no la tenía. */
+    public void markReceivedByEmail(String sender) {
+        this.source = BlSource.EMAIL;
+        this.receivedFrom = sender == null || sender.isBlank() ? null
+                : sender.strip().substring(0, Math.min(sender.strip().length(), 320));
+    }
+
     /** Completa el número si la lectura anterior no lo encontró. Un número ya guardado no se cambia. */
     public void assignNumberIfMissing(String readNumber) {
         if (blNumber == null && readNumber != null) {
@@ -77,5 +93,13 @@ public class ProcessedBl {
 
     public String getBlNumber() {
         return blNumber;
+    }
+
+    public BlSource getSource() {
+        return source;
+    }
+
+    public String getReceivedFrom() {
+        return receivedFrom;
     }
 }

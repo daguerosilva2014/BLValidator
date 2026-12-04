@@ -3,6 +3,7 @@ import {
   CircleHelp,
   FileCheck2,
   Layers2,
+  Mail,
   Ship,
   Users,
 } from 'lucide-react'
@@ -62,6 +63,16 @@ export function Sidebar({ view, onNavigate, account }: Props) {
           <Ship size={18} />
           <span>Navieras</span>
         </button>
+        {account.role === 'ADMIN' && (
+          <button
+            className={`nav-item ${view === 'mailboxes' ? 'active' : ''}`}
+            aria-current={view === 'mailboxes' ? 'page' : undefined}
+            onClick={() => onNavigate('mailboxes')}
+          >
+            <Mail size={18} />
+            <span>Casillas</span>
+          </button>
+        )}
         {account.role === 'ADMIN' && (
           <button
             className={`nav-item ${view === 'users' ? 'active' : ''}`}

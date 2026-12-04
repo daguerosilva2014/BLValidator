@@ -5,6 +5,7 @@ import { TemplatesPage } from './TemplatesPage'
 import { CarriersPage } from './CarriersPage'
 import { ProcessedBlsPage } from './ProcessedBlsPage'
 import { UsersPage } from './UsersPage'
+import { MailboxesPage } from './MailboxesPage'
 import { api, errorText } from '../api'
 import type { Account, Carrier, Template, View } from '../types'
 
@@ -12,6 +13,7 @@ const viewTitles: Record<View, [string, string]> = {
   processed: ['Trabajo', 'BL procesados'],
   templates: ['Configuración', 'Plantillas'],
   carriers: ['Configuración', 'Navieras'],
+  mailboxes: ['Configuración', 'Casillas'],
   users: ['Administración', 'Usuarios'],
 }
 
@@ -73,6 +75,9 @@ export function Workspace({ account, onSignOut, onSignOutEverywhere }: Props) {
     }
     if (view === 'users' && isAdmin) {
       return <UsersPage currentUserId={account.userId} />
+    }
+    if (view === 'mailboxes' && isAdmin) {
+      return <MailboxesPage />
     }
     if (loading) {
       return <p className="muted">Cargando configuración…</p>

@@ -61,7 +61,7 @@ public class BlHistoryService {
             history.add(getAttemptDetails(clientId, attempt));
         }
         return new BlHistory(bl.getId(), bl.getBlNumber(), history,
-                documents.existsByBlIdAndBlClientId(blId, clientId));
+                documents.existsByBlIdAndBlClientId(blId, clientId), bl.getSource(), bl.getReceivedFrom());
     }
 
     static final int MAX_PAGE_SIZE = 100;
@@ -77,7 +77,7 @@ public class BlHistoryService {
         Page<ValidationAttempt> latest = attempts.findLatestPerBl(clientId, PageRequest.of(page, size));
         List<BlSummary> summaries = latest.map(attempt -> new BlSummary(attempt.getBl().getId(),
                 attempt.getBl().getBlNumber(), attempt.getCreatedAt(), attempt.getStatus(),
-                attempt.getErrorReason())).getContent();
+                attempt.getErrorReason(), attempt.getBl().getSource())).getContent();
         return new PageResponse<>(summaries, page, size, latest.getTotalElements(), latest.getTotalPages());
     }
 
@@ -97,7 +97,7 @@ public class BlHistoryService {
         return saveAttempt(clientId, blId, null, validation);
     }
 
-    /** {@code userId} es quien subió o reprocesó el documento; puede ser nulo solo en datos de prueba. */
+    /** {@code userId} es quien subió o reprocesó el documento; es nulo si el BL llegó por correo. */
     @Transactional
     public ValidationAttempt saveAttempt(UUID clientId, UUID blId, UUID userId, ValidationResult validation) {
         if (clientId == null || blId == null || validation == null) {

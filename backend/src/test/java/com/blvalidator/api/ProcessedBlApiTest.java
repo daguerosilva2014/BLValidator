@@ -85,6 +85,8 @@ class ProcessedBlApiTest {
                 .andExpect(jsonPath("$.attempts[0].createdByEmail").value(userEmail))
                 .andExpect(jsonPath("$.attempts[0].approvedManually").value(false))
                 .andExpect(jsonPath("$.documentAvailable").value(true))
+                .andExpect(jsonPath("$.source").value("UPLOAD"))
+                .andExpect(jsonPath("$.receivedFrom").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
         String blId = mapper.readTree(response).path("blId").asText();
 

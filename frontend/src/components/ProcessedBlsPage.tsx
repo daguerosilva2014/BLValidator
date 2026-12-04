@@ -5,6 +5,7 @@ import {
   FileText,
   FileUp,
   LoaderCircle,
+  Mail,
   RotateCw,
   ShieldCheck,
 } from 'lucide-react'
@@ -61,22 +62,29 @@ function StatusBadge({ status }: { status: ValidationStatus }) {
   )
 }
 
-function attemptAuthor(attempt: Attempt) {
-  return attempt.createdByEmail ?? 'usuario no registrado'
+// Un intento sin autor en un BL recibido por correo es el que creó la ingesta automática.
+function attemptAuthor(attempt: Attempt, bl: BlHistory) {
+  if (attempt.createdByEmail) return attempt.createdByEmail
+  if (bl.source === 'EMAIL') {
+    return bl.receivedFrom
+      ? `recibido por correo de ${bl.receivedFrom}`
+      : 'recibido por correo'
+  }
+  return 'usuario no registrado'
 }
 
-function AttemptSummary({ attempt }: { attempt: Attempt }) {
+function AttemptSummary({ attempt, bl }: { attempt: Attempt; bl: BlHistory }) {
   if (attempt.approvedManually) {
     return (
       <>
-        Aprobado manualmente por {attemptAuthor(attempt)} el{' '}
+        Aprobado manualmente por {attemptAuthor(attempt, bl)} el{' '}
         {dateFormat.format(new Date(attempt.createdAt))}
       </>
     )
   }
   return (
     <>
-      {dateFormat.format(new Date(attempt.createdAt))} · {attemptAuthor(attempt)}
+      {dateFormat.format(new Date(attempt.createdAt))} · {attemptAuthor(attempt, bl)}
     </>
   )
 }
@@ -294,7 +302,17 @@ export function ProcessedBlsPage() {
                     }
                   >
                     <td>
-                      <strong>{summary.blNumber ?? 'Sin número'}</strong>
+                      <span className="bl-number">
+                        <strong>{summary.blNumber ?? 'Sin número'}</strong>
+                        {summary.source === 'EMAIL' && (
+                          <Mail
+                            size={14}
+                            className="bl-source-icon"
+                            role="img"
+                            aria-label="Recibido por correo"
+                          />
+                        )}
+                      </span>
                     </td>
                     <td>
                       <StatusBadge status={summary.status} />
@@ -352,7 +370,7 @@ export function ProcessedBlsPage() {
                       <StatusBadge status={latest.status} />
                     </div>
                     <p>
-                      <AttemptSummary attempt={latest} />
+                      <AttemptSummary attempt={latest} bl={selected} />
                       {selected.attempts.length > 1 &&
                         ` · ${selected.attempts.length} intentos`}
                     </p>
@@ -492,7 +510,7 @@ export function ProcessedBlsPage() {
                           <StatusBadge status={attempt.status} />
                           <div>
                             <span className="attempt-meta">
-                              <AttemptSummary attempt={attempt} />
+                              <AttemptSummary attempt={attempt} bl={selected} />
                               {index === 0 && ' · actual'}
                             </span>
                             {attempt.errorReason && (

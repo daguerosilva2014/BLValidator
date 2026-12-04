@@ -5,7 +5,9 @@ import type {
   BlHistory,
   BlSummary,
   Carrier,
+  ConnectionTestResult,
   Field,
+  Mailbox,
   PageResponse,
   Role,
   Section,
@@ -31,6 +33,15 @@ export type FieldInput = {
   expectedValue: string
 }
 export type CarrierInput = { name: string; prefix: string; templateId: string }
+// Al editar, password se omite para conservar la guardada.
+export type MailboxInput = {
+  name: string
+  host: string
+  port: number
+  username: string
+  password?: string
+  folder: string
+}
 
 let onUnauthorized: () => void = () => {}
 
@@ -137,6 +148,18 @@ export const api = {
     sendJson<Carrier>('POST', '/carriers', input),
   updateCarrier: (id: string, input: CarrierInput) =>
     sendJson<Carrier>('PUT', `/carriers/${id}`, input),
+
+  listMailboxes: () => request<Mailbox[]>('/mailboxes'),
+  createMailbox: (input: MailboxInput) =>
+    sendJson<Mailbox>('POST', '/mailboxes', input),
+  updateMailbox: (id: string, input: MailboxInput) =>
+    sendJson<Mailbox>('PUT', `/mailboxes/${id}`, input),
+  deleteMailbox: (id: string) =>
+    request<void>(`/mailboxes/${id}`, { method: 'DELETE' }),
+  testMailboxConnection: (id: string) =>
+    request<ConnectionTestResult>(`/mailboxes/${id}/connection-test`, {
+      method: 'POST',
+    }),
 
   listProcessedBls: (page: number) =>
     request<PageResponse<BlSummary>>(`/processed-bls?page=${page}&size=${HISTORY_PAGE_SIZE}`),
