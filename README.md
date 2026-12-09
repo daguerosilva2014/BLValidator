@@ -4,7 +4,7 @@
 
 Proyecto en desarrollo para validar Master Bills of Lading. Cada empresa se registra con su primer administrador e invita a su equipo; los datos de una empresa nunca son visibles para otra. Desde la interfaz web se configuran plantillas (campos esperados del Consignee y de Description of goods) y navieras (prefijo del número de BL), y se sube un BL en PDF: un modelo con visión (Gemini) lee el número y los campos, el backend los compara con la plantilla de la naviera y guarda el resultado y su historial en PostgreSQL.
 
-**Limitaciones actuales:** no hay envío de correos (los enlaces de invitación y recuperación aparecen en el log del backend, con los perfiles `dev` y `demo`), no hay auditoría general (solo se registra quién subió, reprocesó o aprobó cada intento), el límite de intentos vive en memoria, el historial de resultados no se elimina automáticamente (solo los PDF, a los 7 días) y la lectura con Gemini todavía no se verificó con documentos reales.
+**Limitaciones actuales:** los enlaces de invitación y recuperación se envían por correo con el SMTP del sistema, una persona puede avisarle al remitente de un BL con errores desde el detalle del BL y un ADMIN ve el registro de auditoría de su empresa (de retención indefinida, por ahora), el límite de intentos vive en memoria, el historial de resultados no se elimina automáticamente (solo los PDF, a los 7 días) y la lectura con Gemini todavía no se verificó con documentos reales.
 
 ## Ejecutar en desarrollo
 
@@ -28,6 +28,8 @@ MAILBOX_ENCRYPTION_SALT=una-sal-hexadecimal
 
 `MAILBOX_ENCRYPTION_PASSWORD` y `MAILBOX_ENCRYPTION_SALT` cifran las contraseñas de las casillas IMAP (AES-256-GCM). Generalas con `openssl rand -base64 48` y `openssl rand -hex 16`. Sin ellas la aplicación no arranca. Si las perdés o las cambiás, las contraseñas guardadas ya no se pueden descifrar y hay que volver a cargarlas. Guardalas fuera del servidor: los backups de la base no las incluyen.
 
+Fuera de los perfiles `dev` y `demo`, los enlaces de invitación y recuperación se envían por correo y hacen falta `SMTP_HOST`, `SMTP_PORT` (587 por defecto), `SMTP_USERNAME`, `SMTP_PASSWORD` y `MAIL_FROM` (el remitente, por ejemplo `BL Validator <no-reply@midominio.com>`). Solo se acepta STARTTLS: un servidor que no lo ofrece se rechaza. Gmail y Outlook piden una contraseña de aplicación. Sin `SMTP_HOST` o con un `MAIL_FROM` inválido, la aplicación no arranca. El correo sale después de confirmar la operación y en segundo plano: si el envío falla, queda en el log (sin el enlace) y la persona puede pedir otro.
+
 Si el puerto 5432 ya lo usa otro PostgreSQL, cambiá `DB_PORT` y el puerto de `DB_URL` (por ejemplo, 5435). La contraseña se fija al crear el volumen la primera vez; si la cambiás después, hay que recrear el volumen (`docker compose down -v`, que **borra los datos**).
 
 **2. Base de datos y backend** (en una terminal, desde la raíz):
@@ -39,7 +41,7 @@ cd backend
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-El perfil `dev` activa el notificador de desarrollo, que escribe en el log los enlaces de invitación y recuperación de contraseña (`[SOLO DESARROLLO] ...`). Sin ese perfil la aplicación no inicia, porque todavía no hay otra forma de entregar esos enlaces. Flyway aplica las migraciones de `backend/src/main/resources/db/migration/`; Hibernate valida el esquema y no lo modifica.
+El perfil `dev` activa el notificador de desarrollo, que escribe en el log los enlaces de invitación y recuperación de contraseña (`[SOLO DESARROLLO] ...`). Sin ese perfil se envían por correo, y la aplicación no inicia si falta la configuración SMTP. Flyway aplica las migraciones de `backend/src/main/resources/db/migration/`; Hibernate valida el esquema y no lo modifica.
 
 **3. Frontend** (en otra terminal):
 
@@ -59,7 +61,7 @@ Abrí la dirección que muestra Vite. En desarrollo, Vite reenvía `/api` al bac
 
 ## Ejecutar como en producción (local)
 
-`compose.prod.yaml` levanta el sistema completo en contenedores: PostgreSQL, el backend (perfil `demo`) y **Caddy**, que sirve el frontend compilado, reenvía `/api` al backend y hace HTTPS. Solo Caddy publica puertos; la base y el backend quedan en la red interna de Docker.
+`compose.prod.yaml` levanta el sistema completo en contenedores: PostgreSQL, el backend (perfil `demo` por defecto) y **Caddy**, que sirve el frontend compilado, reenvía `/api` al backend y hace HTTPS. Solo Caddy publica puertos; la base y el backend quedan en la red interna de Docker.
 
 ```bash
 cp .env.prod.example .env.prod      # completá DB_PASSWORD y JWT_SECRET (los comandos están en el archivo)
@@ -69,7 +71,7 @@ docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
 Abrí `https://localhost`. Caddy usa un certificado de su propia CA local, así que el navegador lo va a advertir: aceptá la excepción. Si el 80 o el 443 están ocupados, cambiá `HTTP_PORT` y `HTTPS_PORT` (y agregá el puerto a `FRONTEND_URL`, por ejemplo `https://localhost:8443`). Con puertos distintos de 80/443, entrá directo por HTTPS: la redirección automática de HTTP apunta al 443.
 
 - **Estado:** `docker compose --env-file .env.prod -f compose.prod.yaml ps` muestra el backend como `healthy` cuando responde su `/actuator/health`, que incluye la conexión a la base. Caddy recién arranca entonces. Ese endpoint solo es accesible dentro de la red de Docker.
-- **Enlaces de invitación y recuperación:** `docker compose --env-file .env.prod -f compose.prod.yaml logs backend | grep DEMO`.
+- **Enlaces de invitación y recuperación:** con `SPRING_PROFILES_ACTIVE=demo`, en `docker compose --env-file .env.prod -f compose.prod.yaml logs backend | grep DEMO`. Con `SPRING_PROFILES_ACTIVE=prod` se envían por correo con las variables `SMTP_*` y `MAIL_FROM` de `.env.prod`.
 - **Backup:** `deploy/backup.sh` genera `backups/blvalidator-AAAAMMDD-HHMMSS.dump` (formato de `pg_dump -Fc`). Después de un backup exitoso, borra los de más de 14 días; para cambiar el plazo usá `BACKUP_RETENTION_DAYS`. Si el backup falla, no borra nada.
 - **Restauración:** `deploy/restore.sh backups/<archivo>.dump`. **Reemplaza todos los datos actuales**, por eso pide escribir `RESTAURAR`. Detiene el backend mientras restaura.
 - **Bajar todo:** `docker compose --env-file .env.prod -f compose.prod.yaml down`. Con `-v` se **borran los datos** y los certificados.
@@ -110,8 +112,8 @@ Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authoriza
 | `POST /templates/{id}/fields` | Agregar campo |
 | `PUT/DELETE /templates/{id}/fields/{fieldId}` | Editar / borrar campo |
 | `GET/POST /carriers`, `PUT /carriers/{id}` | Listar navieras; crear y editar solo ADMIN |
-| `GET/POST /mailboxes`, `PUT/DELETE /mailboxes/{id}` | Solo ADMIN: casillas IMAP (`name`, `host`, `port` = 993, `username`, `password`, `folder` = `INBOX`). Solo IMAPS (TLS). La contraseña se guarda cifrada y nunca se devuelve; en `PUT`, si se omite, se conserva. 409 si la casilla (servidor, usuario y carpeta) ya existe |
-| `POST /mailboxes/{id}/connection-test` | Solo ADMIN: prueba la conexión y la carpeta. Siempre 200 con `{ success, message }`; el mensaje no incluye datos sensibles. Rechaza servidores con direcciones internas |
+| `GET/POST /mailboxes`, `PUT/DELETE /mailboxes/{id}` | Solo ADMIN: casillas IMAP (`name`, `host`, `port` = 993, `username`, `password`, `folder` = `INBOX`) y, opcional, su SMTP para avisar al remitente (`smtpHost`, `smtpPort` = 465; mismas credenciales). Solo IMAPS y SMTPS (TLS desde el inicio). La contraseña se guarda cifrada y nunca se devuelve; en `PUT`, si se omite, se conserva. 409 si la casilla (servidor, usuario y carpeta) ya existe |
+| `POST /mailboxes/{id}/connection-test` | Solo ADMIN: prueba la conexión y la carpeta, y el SMTP si está configurado. Siempre 200 con `{ success, message }`; el mensaje no incluye datos sensibles. Rechaza servidores con direcciones internas |
 
 **Ingesta por correo.** En la interfaz, un ADMIN gestiona las casillas en **Configuración → Casillas**: alta, edición, prueba de conexión y el resultado del último sondeo. Los BL que llegaron por correo se ven en el historial con un ícono de sobre y "recibido por correo de …".
  Cada 2 minutos (`blvalidator.mailbox.poll-interval`), el backend revisa cada casilla. Toma los correos **no leídos** recibidos después de dar de alta la casilla (según la fecha del servidor, `INTERNALDATE`), como máximo 20 por ciclo, y procesa cada adjunto PDF de hasta 20 MB como un BL independiente, sin autor en el historial. El correo se marca como leído solo cuando todos sus PDF quedaron registrados; los correos sin PDF quedan sin leer. Un adjunto ya ingresado (mismo Message-ID y mismo contenido) no se vuelve a procesar aunque se marque el correo como no leído. `GET /mailboxes` devuelve `lastCheckedAt` y `lastError` (nulo si el último sondeo salió bien). Ojo: un correo que una persona lee antes que el sistema ya no se procesa.
@@ -121,6 +123,10 @@ Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authoriza
 | `POST /processed-bls/{id}/reprocess` | Volver a leer y validar el PDF guardado de un BL en `ERROR`; 409 si no está en `ERROR`, si ya se está reprocesando o si el PDF se borró |
 | `POST /processed-bls/{id}/approve` | Aprobar manualmente un BL cuyo último intento es `ERROR` por documento ilegible; 409 en otro caso |
 | `GET /processed-bls/{id}/document` | El PDF original (`application/pdf`, `inline`, `no-store`); 404 si se borró o es de otra empresa |
+| `GET /processed-bls/{id}/sender-notice-preview` | Vista previa del aviso al remitente para el último resultado: `{ kind, recipient, subject, body }`. `kind` es `CORRECTION` (`REJECTED`) o `UNREADABLE` (`ERROR` por documento ilegible o sin número). 409 con el motivo si no corresponde: BL subido a mano, correcto, error técnico, casilla borrada o sin SMTP |
+| `POST /processed-bls/{id}/sender-notices` | Pide el aviso: 202 con el aviso `PENDING`. Se envía en segundo plano desde la casilla que recibió el BL, como respuesta al correo original. 409 si ya se pidió para ese resultado (salvo que haya fallado: entonces se vuelve a encolar) |
+| `GET /audit-events?page=0&size=50&area=CONFIGURATION` | Solo ADMIN: registro de auditoría de la empresa, del más reciente al más viejo, con `occurredAt`, `area` (`ACCOUNT`, `CONFIGURATION`, `BL`), `action`, `targetType`, `targetId`, `actorEmail` (nulo si lo hizo el sistema) y `summary`. `area` es opcional; `size` va de 1 a 100. Inmutable: la base rechaza modificar o borrar eventos |
+| `GET /processed-bls/{id}/sender-notices` | Avisos del BL con `status` (`PENDING`, `SENT`, `FAILED`), `sendAttempts`, `nextAttemptAt` y `lastError`. Si el envío falla, se reintenta a los 1 y 5 minutos; al tercer fallo queda `FAILED` |
 
 ## Abrir el backend en IntelliJ IDEA
 

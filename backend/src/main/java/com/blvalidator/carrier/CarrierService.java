@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
+import com.blvalidator.common.AuditAction;
+import com.blvalidator.common.AuditTrail;
 import com.blvalidator.common.NotFoundException;
 import com.blvalidator.template.Template;
 import com.blvalidator.template.TemplateRepository;
@@ -20,11 +22,14 @@ public class CarrierService {
     private final ClientRepository clients;
     private final TemplateRepository templates;
     private final CarrierRepository carriers;
+    private final AuditTrail audit;
 
-    public CarrierService(ClientRepository clients, TemplateRepository templates, CarrierRepository carriers) {
+    public CarrierService(ClientRepository clients, TemplateRepository templates, CarrierRepository carriers,
+                          AuditTrail audit) {
         this.clients = clients;
         this.templates = templates;
         this.carriers = carriers;
+        this.audit = audit;
     }
 
     @Transactional
@@ -38,7 +43,9 @@ public class CarrierService {
                 .orElseThrow(() -> new NotFoundException("La plantilla no está disponible"));
         Carrier carrier = new Carrier(UUID.randomUUID(), client, template, name, prefix);
         checkPrefixDoesNotOverlap(clientId, carrier.getId(), carrier.getPrefix());
-        return carriers.save(carrier);
+        Carrier saved = carriers.save(carrier);
+        audit.record(clientId, AuditAction.CARRIER_CREATED, saved.getId(), describe(saved));
+        return saved;
     }
 
     @Transactional
@@ -56,8 +63,16 @@ public class CarrierService {
         // Se valida antes de modificar la entidad: Hibernate sincroniza los cambios pendientes antes de cada
         // consulta, y un prefijo repetido fallaría por la restricción de la base en lugar de dar un mensaje claro.
         checkPrefixDoesNotOverlap(clientId, carrierId, Carrier.normalizePrefix(prefix));
+        String before = describe(carrier);
         carrier.update(template, name, prefix);
+        audit.record(clientId, AuditAction.CARRIER_UPDATED, carrier.getId(),
+                AuditTrail.change(before, describe(carrier)));
         return carrier;
+    }
+
+    private static String describe(Carrier carrier) {
+        return "Naviera \"" + carrier.getName() + "\", prefijo " + carrier.getPrefix() + ", plantilla \""
+                + carrier.getTemplate().getName() + "\"";
     }
 
     @Transactional(readOnly = true)

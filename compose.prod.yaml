@@ -21,7 +21,13 @@ services:
     build: ./backend
     environment:
       # "demo" escribe los enlaces de invitación y recuperación en el log (docker compose logs backend).
-      SPRING_PROFILES_ACTIVE: demo
+      # "prod" los envía por correo y exige SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD y MAIL_FROM.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       DB_URL: jdbc:postgresql://db:5432/blvalidator
       DB_USERNAME: ${DB_USERNAME:?Define DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}

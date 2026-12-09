@@ -36,6 +36,23 @@ class MailboxTest {
                 .hasMessage("La contraseña cifrada es obligatoria");
     }
 
+    @Test
+    void smtpIsOptionalAndUsesTheSmtpsPortByDefault() {
+        Mailbox readOnly = mailbox(new Mailbox.Settings("BL", "imap.x.com", null, "u", null, " ", 587));
+        assertThat(readOnly.hasSmtp()).isFalse();
+        assertThat(readOnly.getSmtpPort()).isNull();
+
+        Mailbox withSmtp = mailbox(new Mailbox.Settings("BL", "imap.x.com", null, "u", null, " SMTP.X.com ", null));
+        assertThat(withSmtp.getSmtpHost()).isEqualTo("smtp.x.com");
+        assertThat(withSmtp.getSmtpPort()).isEqualTo(465);
+
+        // Sacar el SMTP al editar deja la casilla solo de lectura.
+        withSmtp.update(new Mailbox.Settings("BL", "imap.x.com", null, "u", null));
+        assertThat(withSmtp.hasSmtp()).isFalse();
+        assertThatThrownBy(() -> mailbox(new Mailbox.Settings("BL", "imap.x.com", null, "u", null, "smtp:465", null)))
+                .hasMessage("El servidor SMTP debe ser un nombre de host, sin protocolo ni puerto");
+    }
+
     private Mailbox mailbox(Mailbox.Settings settings) {
         return new Mailbox(UUID.randomUUID(), client, settings, "cifrada", Instant.parse("2026-12-03T12:00:00Z"));
     }

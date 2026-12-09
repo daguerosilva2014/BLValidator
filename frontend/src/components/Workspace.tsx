@@ -6,6 +6,7 @@ import { CarriersPage } from './CarriersPage'
 import { ProcessedBlsPage } from './ProcessedBlsPage'
 import { UsersPage } from './UsersPage'
 import { MailboxesPage } from './MailboxesPage'
+import { AuditPage } from './AuditPage'
 import { api, errorText } from '../api'
 import type { Account, Carrier, Template, View } from '../types'
 
@@ -15,6 +16,7 @@ const viewTitles: Record<View, [string, string]> = {
   carriers: ['Configuración', 'Navieras'],
   mailboxes: ['Configuración', 'Casillas'],
   users: ['Administración', 'Usuarios'],
+  audit: ['Administración', 'Auditoría'],
 }
 
 type Props = {
@@ -78,6 +80,9 @@ export function Workspace({ account, onSignOut, onSignOutEverywhere }: Props) {
     }
     if (view === 'mailboxes' && isAdmin) {
       return <MailboxesPage />
+    }
+    if (view === 'audit' && isAdmin) {
+      return <AuditPage />
     }
     if (loading) {
       return <p className="muted">Cargando configuración…</p>

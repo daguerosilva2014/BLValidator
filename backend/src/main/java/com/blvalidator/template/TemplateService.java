@@ -9,6 +9,8 @@ import java.util.UUID;
 
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
+import com.blvalidator.common.AuditAction;
+import com.blvalidator.common.AuditTrail;
 import com.blvalidator.common.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,11 +24,14 @@ public class TemplateService {
     private final ClientRepository clients;
     private final TemplateRepository templates;
     private final TemplateFieldRepository fields;
+    private final AuditTrail audit;
 
-    public TemplateService(ClientRepository clients, TemplateRepository templates, TemplateFieldRepository fields) {
+    public TemplateService(ClientRepository clients, TemplateRepository templates, TemplateFieldRepository fields,
+                           AuditTrail audit) {
         this.clients = clients;
         this.templates = templates;
         this.fields = fields;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -52,28 +57,45 @@ public class TemplateService {
         requireClientId(clientId);
         Client client = clients.findById(clientId)
                 .orElseThrow(() -> new NotFoundException("La empresa no está disponible"));
-        return templates.save(new Template(UUID.randomUUID(), client, name));
+        Template template = templates.save(new Template(UUID.randomUUID(), client, name));
+        audit.record(clientId, AuditAction.TEMPLATE_CREATED, template.getId(),
+                "Plantilla \"" + template.getName() + "\"");
+        return template;
     }
 
     @Transactional
     public TemplateField addField(UUID clientId, UUID templateId, DocumentSection section, String name,
                                   String expectedValue) {
         Template template = findTemplate(clientId, templateId);
-        return fields.save(new TemplateField(UUID.randomUUID(), template, section, name, expectedValue));
+        TemplateField field = fields.save(new TemplateField(UUID.randomUUID(), template, section, name, expectedValue));
+        audit.record(clientId, AuditAction.TEMPLATE_FIELD_ADDED, field.getId(),
+                "Plantilla \"" + template.getName() + "\": " + describe(field));
+        return field;
     }
 
     @Transactional
     public TemplateField updateField(UUID clientId, UUID templateId, UUID fieldId, DocumentSection section,
                                      String name, String expectedValue) {
         TemplateField field = findField(clientId, templateId, fieldId);
+        String before = describe(field);
         field.update(section, name, expectedValue);
+        audit.record(clientId, AuditAction.TEMPLATE_FIELD_UPDATED, field.getId(),
+                "Plantilla \"" + field.getTemplate().getName() + "\": " + AuditTrail.change(before, describe(field)));
         return field;
     }
 
     // Borrar un campo no altera el historial: cada resultado guarda una copia de sus valores.
     @Transactional
     public void deleteField(UUID clientId, UUID templateId, UUID fieldId) {
-        fields.delete(findField(clientId, templateId, fieldId));
+        TemplateField field = findField(clientId, templateId, fieldId);
+        fields.delete(field);
+        audit.record(clientId, AuditAction.TEMPLATE_FIELD_DELETED, field.getId(),
+                "Plantilla \"" + field.getTemplate().getName() + "\": " + describe(field));
+    }
+
+    private static String describe(TemplateField field) {
+        String value = field.getExpectedValue() == null ? "sin valor esperado" : "\"" + field.getExpectedValue() + "\"";
+        return field.getSection() + " › \"" + field.getName() + "\" = " + value;
     }
 
     private Template findTemplate(UUID clientId, UUID templateId) {

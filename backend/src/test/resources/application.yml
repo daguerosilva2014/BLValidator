@@ -8,7 +8,18 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  # El SMTP real necesita un servidor configurado para arrancar; en los tests no se usa
+  # (RecordingPasswordResetNotifier tiene prioridad) y SmtpPasswordResetNotifierTest usa GreenMail.
+  mail:
+    host: localhost
+management:
+  health:
+    mail:
+      # Igual que en producción: el estado del SMTP no forma parte del healthcheck.
+      enabled: false
 blvalidator:
+  mail:
+    from: BL Validator <no-reply@ejemplo.com>
   jwt:
     # Solo para pruebas.
     secret: clave-de-pruebas-de-al-menos-32-bytes-0123456789
@@ -23,3 +34,6 @@ blvalidator:
     trust-all-certificates: true
     # Los tests llaman al sondeo directamente: la tarea programada no debe correr en paralelo.
     polling-enabled: false
+  notice:
+    # Igual que el sondeo: los tests llaman al envío directamente.
+    sending-enabled: false

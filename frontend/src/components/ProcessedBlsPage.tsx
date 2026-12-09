@@ -21,6 +21,7 @@ import type {
   ValidationStatus,
 } from '../types'
 import { Feedback } from './Feedback'
+import { canNotifySender, SenderNoticePanel } from './SenderNoticePanel'
 
 const statusLabels: Record<ValidationStatus, string> = {
   VALIDATED: 'Validado',
@@ -458,6 +459,9 @@ export function ProcessedBlsPage() {
                   <p className="error-message">
                     {errorReasonLabels[latest.errorReason]}
                   </p>
+                )}
+                {canNotifySender(selected, latest) && (
+                  <SenderNoticePanel key={latest.id} bl={selected} latest={latest} />
                 )}
                 {latest.fields.length > 0 && (
                   <div className="table-wrap">

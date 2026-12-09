@@ -1,5 +1,6 @@
 package com.blvalidator.auth;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -20,6 +21,13 @@ public class CurrentUser {
             throw new AuthenticationCredentialsNotFoundException("No hay una sesión autenticada");
         }
         return user;
+    }
+
+    /** Vacío si no hay sesión: una tarea programada o un endpoint público. */
+    public Optional<AuthenticatedUser> find() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser user
+                ? Optional.of(user) : Optional.empty();
     }
 
     public UUID clientId() {

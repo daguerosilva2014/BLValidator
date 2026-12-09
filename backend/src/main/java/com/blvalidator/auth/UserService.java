@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
+import com.blvalidator.common.AuditAction;
+import com.blvalidator.common.AuditTrail;
 import com.blvalidator.common.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,13 +20,15 @@ public class UserService {
     private final UserRepository users;
     private final PasswordTokenService passwordTokens;
     private final Clock clock;
+    private final AuditTrail audit;
 
     public UserService(ClientRepository clients, UserRepository users, PasswordTokenService passwordTokens,
-                       Clock clock) {
+                       Clock clock, AuditTrail audit) {
         this.clients = clients;
         this.users = users;
         this.passwordTokens = passwordTokens;
         this.clock = clock;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -48,6 +52,8 @@ public class UserService {
                 .orElseThrow(() -> new NotFoundException("La empresa no está disponible"));
         User user = users.save(new User(UUID.randomUUID(), client, normalizedEmail, role, null, clock.instant()));
         passwordTokens.issueAndSend(user, PasswordTokenPurpose.INVITATION);
+        audit.record(clientId, AuditAction.USER_INVITED, user.getId(),
+                "Invitó a " + user.getEmail() + " como " + user.getRole());
         return user;
     }
 
@@ -60,6 +66,8 @@ public class UserService {
             throw new IllegalArgumentException("No podés deshabilitar tu propio usuario");
         }
         user.setEnabled(enabled);
+        audit.record(clientId, enabled ? AuditAction.USER_ENABLED : AuditAction.USER_DISABLED, user.getId(),
+                (enabled ? "Habilitó a " : "Deshabilitó a ") + user.getEmail());
         return user;
     }
 }

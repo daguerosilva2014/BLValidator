@@ -8,6 +8,7 @@ import { Feedback } from './Feedback'
 
 const DEFAULT_PORT = 993
 const DEFAULT_FOLDER = 'INBOX'
+const DEFAULT_SMTP_PORT = 465
 
 const dateFormat = new Intl.DateTimeFormat('es-AR', {
   dateStyle: 'short',
@@ -43,6 +44,8 @@ export function MailboxesPage() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [folder, setFolder] = useState(DEFAULT_FOLDER)
+  const [smtpHost, setSmtpHost] = useState('')
+  const [smtpPort, setSmtpPort] = useState(String(DEFAULT_SMTP_PORT))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -72,6 +75,8 @@ export function MailboxesPage() {
     setUsername(mailbox?.username ?? '')
     setPassword('')
     setFolder(mailbox?.folder ?? DEFAULT_FOLDER)
+    setSmtpHost(mailbox?.smtpHost ?? '')
+    setSmtpPort(String(mailbox?.smtpPort ?? DEFAULT_SMTP_PORT))
     setShowForm(true)
     setError('')
     setNotice('')
@@ -91,6 +96,11 @@ export function MailboxesPage() {
       port: Number(port),
       username: username.trim(),
       folder: folder.trim() || DEFAULT_FOLDER,
+    }
+    // Sin servidor SMTP no se envía: el backend deja la casilla solo de lectura (o le quita el SMTP al editar).
+    if (smtpHost.trim()) {
+      input.smtpHost = smtpHost.trim()
+      input.smtpPort = Number(smtpPort) || DEFAULT_SMTP_PORT
     }
     if (!input.name || !input.host || !input.username || !port) {
       setError('Completá el nombre, el servidor, el puerto y el usuario.')
@@ -254,11 +264,38 @@ export function MailboxesPage() {
                   onChange={(event) => setFolder(event.target.value)}
                 />
               </div>
+              <div className="mailbox-smtp-host">
+                <label htmlFor="mailbox-smtp-host">Servidor SMTP (opcional)</label>
+                <input
+                  id="mailbox-smtp-host"
+                  value={smtpHost}
+                  onChange={(event) => setSmtpHost(event.target.value)}
+                  placeholder="smtp.tuempresa.com"
+                  autoComplete="off"
+                />
+              </div>
+              <div>
+                <label htmlFor="mailbox-smtp-port">Puerto SMTP</label>
+                <input
+                  id="mailbox-smtp-port"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={smtpPort}
+                  disabled={!smtpHost.trim()}
+                  onChange={(event) => setSmtpPort(event.target.value)}
+                />
+              </div>
             </div>
             <p className="form-hint">
               Solo conexiones seguras (IMAPS, normalmente el puerto 993). Gmail y
               Outlook requieren una contraseña de aplicación. La contraseña se
               guarda cifrada y nunca se vuelve a mostrar.
+            </p>
+            <p className="form-hint">
+              Con el SMTP, la casilla también puede responderle al remitente de un
+              BL con errores, con el mismo usuario y contraseña. Solo SMTPS
+              (normalmente el puerto 465; en Gmail, smtp.gmail.com).
             </p>
             <div className="form-actions">
               <button type="button" className="button button-quiet" onClick={closeForm}>
@@ -318,6 +355,11 @@ export function MailboxesPage() {
                         <span>{mailbox.username}</span>
                         <small className="muted">
                           {mailbox.host}:{mailbox.port} · {mailbox.folder}
+                        </small>
+                        <small className="muted">
+                          {mailbox.smtpHost
+                            ? `Avisos por ${mailbox.smtpHost}:${mailbox.smtpPort}`
+                            : 'Sin SMTP: no envía avisos'}
                         </small>
                       </div>
                     </td>

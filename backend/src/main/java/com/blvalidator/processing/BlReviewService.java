@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
 
+import com.blvalidator.common.AuditAction;
+import com.blvalidator.common.AuditTrail;
 import com.blvalidator.common.NotFoundException;
 import com.blvalidator.history.BlDocument;
 import com.blvalidator.history.BlDocumentRepository;
@@ -33,11 +35,12 @@ public class BlReviewService {
     private final BlHistoryService history;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final AuditTrail audit;
 
     public BlReviewService(ProcessedBlRepository bls, ValidationAttemptRepository attempts,
                            BlDocumentRepository documents, PdfProcessingService pdfProcessing,
                            BlProcessingService processing, BlHistoryService history,
-                           TransactionTemplate transactions, Clock clock) {
+                           TransactionTemplate transactions, Clock clock, AuditTrail audit) {
         this.bls = bls;
         this.attempts = attempts;
         this.documents = documents;
@@ -46,6 +49,7 @@ public class BlReviewService {
         this.history = history;
         this.transactions = transactions;
         this.clock = clock;
+        this.audit = audit;
     }
 
     /**
@@ -80,6 +84,9 @@ public class BlReviewService {
                 throw new IllegalStateException("El BL se está reprocesando");
             }
             history.saveManualApproval(clientId, blId, userId);
+            audit.record(clientId, AuditAction.BL_APPROVED_MANUALLY, blId, "BL "
+                    + (bl.getBlNumber() == null ? "sin número" : bl.getBlNumber())
+                    + " aprobado manualmente, sin comparación automática");
         });
         return history.getHistory(clientId, blId);
     }

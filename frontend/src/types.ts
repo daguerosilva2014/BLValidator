@@ -13,7 +13,7 @@ export type Carrier = {
   prefix: string
   templateId: string
 }
-export type View = 'processed' | 'templates' | 'carriers' | 'mailboxes' | 'users'
+export type View = 'processed' | 'templates' | 'carriers' | 'mailboxes' | 'users' | 'audit'
 
 export type Mailbox = {
   id: string
@@ -27,6 +27,9 @@ export type Mailbox = {
   lastCheckedAt: string | null
   // null si la última revisión salió bien.
   lastError: string | null
+  // null si la casilla solo lee: sin SMTP no puede avisar al remitente.
+  smtpHost: string | null
+  smtpPort: number | null
 }
 export type ConnectionTestResult = { success: boolean; message: string }
 export type BlSource = 'UPLOAD' | 'EMAIL'
@@ -81,6 +84,66 @@ export type BlSummary = {
   status: ValidationStatus
   errorReason: ErrorReason | null
   source: BlSource
+}
+
+// CORRECTION: el BL tiene campos mal. UNREADABLE: no se pudo leer.
+export type SenderNoticeKind = 'CORRECTION' | 'UNREADABLE'
+export type SenderNoticeStatus = 'PENDING' | 'SENT' | 'FAILED'
+export type SenderNoticePreview = {
+  kind: SenderNoticeKind
+  recipient: string
+  subject: string
+  body: string
+}
+export type SenderNotice = {
+  id: string
+  // Intento de validación al que corresponde: hay como máximo un aviso por intento.
+  attemptId: string
+  kind: SenderNoticeKind
+  status: SenderNoticeStatus
+  recipient: string
+  subject: string
+  requestedAt: string
+  sendAttempts: number
+  // null si ya no hay reintentos programados.
+  nextAttemptAt: string | null
+  sentAt: string | null
+  lastError: string | null
+}
+
+export type AuditArea = 'ACCOUNT' | 'CONFIGURATION' | 'BL'
+export type AuditActionCode =
+  | 'COMPANY_REGISTERED'
+  | 'USER_INVITED'
+  | 'USER_ENABLED'
+  | 'USER_DISABLED'
+  | 'PASSWORD_CHANGED'
+  | 'SESSIONS_REVOKED'
+  | 'TEMPLATE_CREATED'
+  | 'TEMPLATE_FIELD_ADDED'
+  | 'TEMPLATE_FIELD_UPDATED'
+  | 'TEMPLATE_FIELD_DELETED'
+  | 'CARRIER_CREATED'
+  | 'CARRIER_UPDATED'
+  | 'MAILBOX_CREATED'
+  | 'MAILBOX_UPDATED'
+  | 'MAILBOX_DELETED'
+  | 'BL_UPLOADED'
+  | 'BL_RECEIVED_BY_EMAIL'
+  | 'BL_REPROCESSED'
+  | 'BL_APPROVED_MANUALLY'
+  | 'SENDER_NOTICE_REQUESTED'
+  | 'SENDER_NOTICE_FAILED'
+export type AuditEvent = {
+  id: string
+  occurredAt: string
+  area: AuditArea
+  action: AuditActionCode
+  targetType: string
+  targetId: string | null
+  // null si lo hizo el sistema (ingesta por correo, envío de avisos).
+  actorEmail: string | null
+  summary: string
 }
 
 export type Role = 'ADMIN' | 'USER'

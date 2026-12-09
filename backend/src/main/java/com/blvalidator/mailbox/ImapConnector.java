@@ -64,7 +64,7 @@ public class ImapConnector {
 
     public ConnectionTestResult testConnection(Mailbox mailbox, String plainPassword) {
         try {
-            checkHostIsPublic(mailbox.getHost());
+            checkHostIsPublic(mailbox.getHost(), allowPrivateHosts);
         } catch (UnknownHostException exception) {
             return ConnectionTestResult.failed("No se encontró el servidor: revisá el nombre del host");
         } catch (PrivateHostException exception) {
@@ -95,7 +95,7 @@ public class ImapConnector {
      */
     public void poll(Mailbox mailbox, String plainPassword, int maxMessages, Predicate<IncomingMail> handler) {
         try {
-            checkHostIsPublic(mailbox.getHost());
+            checkHostIsPublic(mailbox.getHost(), allowPrivateHosts);
         } catch (UnknownHostException exception) {
             throw new MailboxAccessException("No se encontró el servidor: revisá el nombre del host");
         } catch (PrivateHostException exception) {
@@ -239,7 +239,8 @@ public class ImapConnector {
      * Protección contra SSRF: el host lo escribe un usuario y el servidor se conecta a él. Sin este control,
      * la prueba de conexión serviría para explorar la red interna (la base, el propio backend).
      */
-    private void checkHostIsPublic(String host) throws UnknownHostException, PrivateHostException {
+    static void checkHostIsPublic(String host, boolean allowPrivateHosts)
+            throws UnknownHostException, PrivateHostException {
         if (allowPrivateHosts) {
             return;
         }
@@ -278,7 +279,7 @@ public class ImapConnector {
         return "No se pudo conectar a la casilla";
     }
 
-    private static Throwable rootCause(Throwable throwable) {
+    static Throwable rootCause(Throwable throwable) {
         Throwable current = throwable;
         while (current.getCause() != null && current.getCause() != current) {
             current = current.getCause();
@@ -286,7 +287,7 @@ public class ImapConnector {
         return current;
     }
 
-    private static class PrivateHostException extends Exception {
+    static class PrivateHostException extends Exception {
     }
 
     /** Falla de conexión o de carpeta, con un mensaje apto para mostrar. */

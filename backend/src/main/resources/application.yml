@@ -18,6 +18,21 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 21MB
+  # SMTP del sistema, para invitaciones y recuperación de contraseña. Solo STARTTLS obligatorio (puerto 587):
+  # sin TLS, la contraseña del SMTP y los enlaces viajarían en claro. Fuera de "dev" y "demo" es obligatorio.
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      "[mail.smtp.starttls.required]": true
+      "[mail.smtp.ssl.checkserveridentity]": true
+      "[mail.smtp.connectiontimeout]": 10000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
 
 management:
   endpoints:
@@ -29,6 +44,10 @@ management:
     health:
       # Responde {"status":"UP"} sin revelar qué componentes hay ni sus versiones.
       show-details: never
+  health:
+    mail:
+      # Un SMTP caído no debe marcar el backend como no saludable: Caddy dejaría de enviarle tráfico.
+      enabled: false
 
 blvalidator:
   jwt:
@@ -37,6 +56,9 @@ blvalidator:
     expiration: 8h
   # Dirección del frontend, usada para armar los enlaces de invitación y recuperación.
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  mail:
+    # Remitente de los correos del sistema, por ejemplo "BL Validator <no-reply@midominio.com>".
+    from: ${MAIL_FROM:}
   documents:
     # Cuánto se guarda cada PDF antes de que la tarea diaria lo borre.
     retention: 7d
@@ -47,3 +69,6 @@ blvalidator:
       salt: ${MAILBOX_ENCRYPTION_SALT}
     # Cada cuánto se revisan las casillas, contado desde el fin del ciclo anterior.
     poll-interval: PT2M
+  notice:
+    # Cada cuánto se envían los avisos pendientes al remitente, contado desde el fin del ciclo anterior.
+    send-interval: PT1M

@@ -4,6 +4,7 @@ import {
   FileCheck2,
   Layers2,
   Mail,
+  ScrollText,
   Ship,
   Users,
 } from 'lucide-react'
@@ -81,6 +82,16 @@ export function Sidebar({ view, onNavigate, account }: Props) {
           >
             <Users size={18} />
             <span>Usuarios</span>
+          </button>
+        )}
+        {account.role === 'ADMIN' && (
+          <button
+            className={`nav-item ${view === 'audit' ? 'active' : ''}`}
+            aria-current={view === 'audit' ? 'page' : undefined}
+            onClick={() => onNavigate('audit')}
+          >
+            <ScrollText size={18} />
+            <span>Auditoría</span>
           </button>
         )}
       </nav>

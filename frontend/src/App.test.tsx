@@ -12,9 +12,11 @@ import App from './App'
 import type {
   Account,
   Attempt,
+  AuditEvent,
   BlHistory,
   Carrier,
   Mailbox,
+  SenderNotice,
   Template,
   UserSummary,
 } from './types'
@@ -31,6 +33,10 @@ type FakeBackend = {
   // token -> cuenta; borrar una entrada simula una sesión invalidada en el servidor.
   sessions: Record<string, Account>
   uploadResult?: BlHistory
+  // Avisos al remitente por BL; noticeError simula un 409 de la vista previa (por ejemplo, casilla sin SMTP).
+  senderNotices: Record<string, SenderNotice[]>
+  noticeError?: string
+  auditEvents: AuditEvent[]
   down: boolean
 }
 
@@ -166,6 +172,8 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
       connectedAt: '2026-12-03T10:00:00Z',
       lastCheckedAt: null,
       lastError: null,
+      smtpHost: data.smtpHost ?? null,
+      smtpPort: data.smtpPort ?? null,
     }
     backend.mailboxes.push(mailbox)
     return json(201, mailbox)
@@ -184,13 +192,27 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
     if (method === 'PUT') {
       backend.lastMailboxUpdate = body
       const { password: _password, ...data } = body
-      Object.assign(mailbox, data)
+      // Como el backend: si no viene smtpHost, la casilla queda sin SMTP.
+      Object.assign(mailbox, { smtpHost: null, smtpPort: null }, data)
       return json(200, mailbox)
     }
     if (method === 'DELETE') {
       backend.mailboxes = backend.mailboxes.filter((m) => m.id !== mailbox.id)
       return json(204)
     }
+  }
+  if (method === 'GET' && path === '/audit-events') {
+    const page = Number(url.searchParams.get('page') ?? 0)
+    const size = Number(url.searchParams.get('size') ?? 50)
+    const area = url.searchParams.get('area')
+    const events = backend.auditEvents.filter((e) => !area || e.area === area)
+    return json(200, {
+      items: events.slice(page * size, (page + 1) * size),
+      page,
+      size,
+      totalItems: events.length,
+      totalPages: Math.ceil(events.length / size),
+    })
   }
   if (method === 'GET' && path === '/processed-bls') {
     const page = Number(url.searchParams.get('page') ?? 0)
@@ -248,6 +270,42 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
     )
     return json(200, bl)
   }
+  if ((match = path.match(/^\/processed-bls\/([^/]+)\/(sender-notices|sender-notice-preview)$/))) {
+    const bl = backend.bls.find((b) => b.blId === match![1])
+    if (!bl) return json(404, { detail: 'El BL no está disponible' })
+    const latest = bl.attempts.at(-1)!
+    const notices = backend.senderNotices[bl.blId] ?? []
+    const kind = latest.status === 'REJECTED' ? 'CORRECTION' : 'UNREADABLE'
+    if (match[2] === 'sender-notice-preview') {
+      if (backend.noticeError) return json(409, { detail: backend.noticeError })
+      return json(200, {
+        kind,
+        recipient: bl.receivedFrom,
+        subject: 'Re: BL para revisar',
+        body: 'Hola:\n\nRevisamos el BL y encontramos diferencias.',
+      })
+    }
+    if (method === 'GET') return json(200, notices)
+    const existing = notices.find((n) => n.attemptId === latest.id)
+    if (existing && existing.status !== 'FAILED') {
+      return json(409, { detail: 'Ya se pidió un aviso para este resultado' })
+    }
+    const notice: SenderNotice = {
+      id: `n${++nextId}`,
+      attemptId: latest.id,
+      kind,
+      status: 'PENDING',
+      recipient: bl.receivedFrom!,
+      subject: 'Re: BL para revisar',
+      requestedAt: '2026-12-04T10:00:00Z',
+      sendAttempts: 0,
+      nextAttemptAt: '2026-12-04T10:00:00Z',
+      sentAt: null,
+      lastError: null,
+    }
+    backend.senderNotices[bl.blId] = [notice, ...notices.filter((n) => n !== existing)]
+    return json(202, notice)
+  }
   if ((match = path.match(/^\/processed-bls\/([^/]+)$/))) {
     const bl = backend.bls.find((b) => b.blId === match![1])
     return bl ? json(200, bl) : json(404, { detail: 'El BL no está disponible' })
@@ -265,6 +323,8 @@ beforeEach(() => {
     down: false,
     bls: [],
     mailboxes: [],
+    senderNotices: {},
+    auditEvents: [],
     users: [
       { id: admin.userId, email: admin.email, role: 'ADMIN', enabled: true, pending: false },
     ],
@@ -665,6 +725,8 @@ describe('casillas de correo', () => {
       connectedAt: '2026-12-03T10:00:00Z',
       lastCheckedAt: '2026-12-03T10:02:00Z',
       lastError: null,
+      smtpHost: null,
+      smtpPort: null,
       ...overrides,
     }
   }
@@ -776,6 +838,225 @@ describe('casillas de correo', () => {
     expect(
       await within(detail).findByText(/recibido por correo de agencia@ejemplo\.com/),
     ).toBeTruthy()
+    // Naviera no encontrada es un error de configuración: no se le avisa al remitente.
+    expect(within(detail).queryByRole('button', { name: 'Avisar al remitente' })).toBeNull()
+  })
+
+  it('configura el SMTP de una casilla y al borrarlo la deja solo de lectura', async () => {
+    backend.mailboxes = [mailbox()]
+    const table = await openMailboxes()
+    const row = (await within(table).findByText('BL de importación')).closest('tr')!
+    expect(within(row).getByText('Sin SMTP: no envía avisos')).toBeTruthy()
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Editar' }))
+    expect((screen.getByLabelText('Puerto SMTP') as HTMLInputElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Servidor SMTP (opcional)'), {
+      target: { value: 'smtp.ejemplo.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await within(table).findByText('Avisos por smtp.ejemplo.com:465')).toBeTruthy()
+    expect(backend.lastMailboxUpdate).toMatchObject({ smtpHost: 'smtp.ejemplo.com', smtpPort: 465 })
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Editar' }))
+    expect((screen.getByLabelText('Servidor SMTP (opcional)') as HTMLInputElement).value).toBe(
+      'smtp.ejemplo.com',
+    )
+    fireEvent.change(screen.getByLabelText('Servidor SMTP (opcional)'), { target: { value: ' ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await within(table).findByText('Sin SMTP: no envía avisos')).toBeTruthy()
+    expect(backend.lastMailboxUpdate).not.toHaveProperty('smtpHost')
+  })
+})
+
+describe('avisos al remitente', () => {
+  function emailedBl(overrides: Partial<Attempt> = {}): BlHistory {
+    return {
+      blId: 'bl-aviso',
+      blNumber: 'ATL777',
+      attempts: [
+        attempt({
+          id: 'a-rechazo',
+          status: 'REJECTED',
+          createdByEmail: null,
+          fields: [
+            {
+              section: 'CONSIGNEE',
+              name: 'CUIT',
+              expectedValue: '30-2',
+              foundValue: '30-1',
+              result: 'MISMATCH',
+            },
+          ],
+          ...overrides,
+        }),
+      ],
+      documentAvailable: true,
+      source: 'EMAIL',
+      receivedFrom: 'agencia@ejemplo.com',
+    }
+  }
+
+  async function openDetail() {
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
+    const list = await screen.findByRole('region', { name: 'Lista de BL procesados' })
+    fireEvent.click(await within(list).findByRole('button', { name: 'Ver detalle' }))
+    return screen.findByRole('region', { name: 'Aviso al remitente' })
+  }
+
+  it('muestra el correo antes de enviarlo y después su estado', async () => {
+    backend.bls = [emailedBl()]
+    const panel = await openDetail()
+
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Avisar al remitente' }))
+    const preview = await within(panel).findByRole('group', { name: 'Vista previa del aviso' })
+    expect(within(preview).getByText('agencia@ejemplo.com')).toBeTruthy()
+    expect(within(preview).getByText('Re: BL para revisar')).toBeTruthy()
+    expect(within(preview).getByText(/Revisamos el BL y encontramos diferencias/)).toBeTruthy()
+    // Mirar la vista previa no envía nada.
+    expect(backend.senderNotices['bl-aviso'] ?? []).toHaveLength(0)
+
+    fireEvent.click(within(preview).getByRole('button', { name: 'Enviar aviso' }))
+    expect(await within(panel).findByText(/pendiente de envío/)).toBeTruthy()
+    expect(backend.senderNotices['bl-aviso']).toHaveLength(1)
+
+    // El backend lo envía en segundo plano; la persona actualiza el estado.
+    Object.assign(backend.senderNotices['bl-aviso'][0], {
+      status: 'SENT',
+      sendAttempts: 1,
+      sentAt: '2026-12-04T10:01:00Z',
+    })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Actualizar estado' }))
+    expect(await within(panel).findByText(/Aviso enviado a agencia@ejemplo\.com/)).toBeTruthy()
+  })
+
+  it('explica por qué no se puede avisar y permite cancelar la vista previa', async () => {
+    backend.bls = [emailedBl()]
+    backend.noticeError = 'Configurá el SMTP de la casilla "BL" para poder avisar al remitente'
+    const panel = await openDetail()
+
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Avisar al remitente' }))
+    expect(await within(panel).findByRole('alert')).toBeTruthy()
+    expect(within(panel).getByText(backend.noticeError)).toBeTruthy()
+
+    backend.noticeError = undefined
+    fireEvent.click(within(panel).getByRole('button', { name: 'Avisar al remitente' }))
+    const preview = await within(panel).findByRole('group', { name: 'Vista previa del aviso' })
+    fireEvent.click(within(preview).getByRole('button', { name: 'Cancelar' }))
+    expect(within(panel).queryByRole('group', { name: 'Vista previa del aviso' })).toBeNull()
+    expect(within(panel).queryByRole('alert')).toBeNull()
+  })
+
+  it('muestra un envío fallido con su motivo y permite volver a intentarlo', async () => {
+    backend.bls = [emailedBl({ status: 'ERROR', errorReason: 'DOCUMENT_UNREADABLE', fields: [] })]
+    backend.senderNotices['bl-aviso'] = [
+      {
+        id: 'n-viejo',
+        attemptId: 'a-rechazo',
+        kind: 'UNREADABLE',
+        status: 'FAILED',
+        recipient: 'agencia@ejemplo.com',
+        subject: 'Re: BL para revisar',
+        requestedAt: '2026-12-04T09:00:00Z',
+        sendAttempts: 3,
+        nextAttemptAt: null,
+        sentAt: null,
+        lastError: 'El servidor SMTP rechazó el usuario o la contraseña',
+      },
+    ]
+    const panel = await openDetail()
+
+    expect(
+      await within(panel).findByText(/El servidor SMTP rechazó el usuario o la contraseña/),
+    ).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Volver a intentar' }))
+
+    expect(await within(panel).findByText(/pendiente de envío/)).toBeTruthy()
+    expect(backend.senderNotices['bl-aviso'][0].status).toBe('PENDING')
+  })
+
+  it('un BL subido a mano no ofrece avisar al remitente', async () => {
+    backend.bls = [{ ...emailedBl(), source: 'UPLOAD', receivedFrom: null }]
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
+    const list = await screen.findByRole('region', { name: 'Lista de BL procesados' })
+    fireEvent.click(await within(list).findByRole('button', { name: 'Ver detalle' }))
+    const detail = await screen.findByRole('region', { name: 'Detalle del BL' })
+
+    expect(await within(detail).findByText('No coincide')).toBeTruthy()
+    expect(within(detail).queryByRole('region', { name: 'Aviso al remitente' })).toBeNull()
+  })
+})
+
+describe('auditoría', () => {
+  function event(overrides: Partial<AuditEvent> = {}): AuditEvent {
+    return {
+      id: `e${++nextId}`,
+      occurredAt: '2026-12-04T10:00:00Z',
+      area: 'CONFIGURATION',
+      action: 'TEMPLATE_FIELD_UPDATED',
+      targetType: 'TEMPLATE_FIELD',
+      targetId: 'f1',
+      actorEmail: admin.email,
+      summary: 'Plantilla "General": CONSIGNEE › "CUIT" = "30-1" → CONSIGNEE › "CUIT" = "30-2"',
+      ...overrides,
+    }
+  }
+
+  async function openAudit() {
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Auditoría' }))
+    return screen.findByRole('region', { name: 'Registro de auditoría' })
+  }
+
+  it('un ADMIN ve quién hizo qué y filtra por área', async () => {
+    backend.auditEvents = [
+      event(),
+      event({
+        area: 'BL',
+        action: 'BL_RECEIVED_BY_EMAIL',
+        actorEmail: null,
+        summary: 'BL ATL1 recibido por correo de agencia@ejemplo.com: REJECTED',
+      }),
+    ]
+    const region = await openAudit()
+
+    expect(await within(region).findByText('Campo editado')).toBeTruthy()
+    expect(within(region).getByText(/"30-1" → CONSIGNEE/)).toBeTruthy()
+    expect(within(region).getByText('admin@ejemplo.com')).toBeTruthy()
+    // Las acciones automáticas no tienen una persona como autor.
+    expect(within(region).getByText('Sistema')).toBeTruthy()
+
+    fireEvent.change(within(region).getByLabelText('Área'), { target: { value: 'BL' } })
+
+    expect(await within(region).findByText('BL recibido por correo')).toBeTruthy()
+    await waitFor(() => expect(within(region).queryByText('Campo editado')).toBeNull())
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('area=BL'))).toBe(true)
+  })
+
+  it('pagina el registro y al cambiar el filtro vuelve a la primera página', async () => {
+    backend.auditEvents = Array.from({ length: 51 }, (_, index) =>
+      event({ summary: `Evento ${index + 1}` }),
+    )
+    const region = await openAudit()
+    expect(await within(region).findByText('Página 1 de 2 · 51 eventos')).toBeTruthy()
+
+    fireEvent.click(within(region).getByRole('button', { name: 'Siguiente' }))
+    expect(await within(region).findByText('Evento 51')).toBeTruthy()
+
+    fireEvent.change(within(region).getByLabelText('Área'), { target: { value: 'ACCOUNT' } })
+    expect(await within(region).findByText('No hay eventos registrados.')).toBeTruthy()
+    expect(String(vi.mocked(fetch).mock.calls.at(-1)![0])).toContain('page=0')
+  })
+
+  it('un USER no ve la auditoría', async () => {
+    sessionStorage.setItem('blvalidator.token', 'token-u-user')
+    backend.sessions = { 'token-u-user': operator }
+    await renderLoaded()
+
+    expect(screen.queryByRole('button', { name: 'Auditoría' })).toBeNull()
   })
 })
 

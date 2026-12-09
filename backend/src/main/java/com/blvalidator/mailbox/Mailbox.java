@@ -16,12 +16,15 @@ import jakarta.persistence.Table;
 /**
  * Casilla IMAP de una empresa. Solo admite IMAPS (TLS desde el inicio): sin cifrado, la contraseña
  * viajaría en texto plano. La contraseña se guarda ya cifrada; esta clase nunca ve el texto plano.
+ * El SMTP es opcional: con él, la casilla también puede responder al remitente (solo SMTPS, con las mismas
+ * credenciales).
  */
 @Entity
 @Table(name = "mailboxes")
 public class Mailbox {
     public static final int DEFAULT_PORT = 993;
     public static final String DEFAULT_FOLDER = "INBOX";
+    public static final int DEFAULT_SMTP_PORT = 465;
     private static final int MAX_LENGTH = 255;
 
     @Id
@@ -58,6 +61,12 @@ public class Mailbox {
     @Column(name = "last_error", length = 500)
     private String lastError;
 
+    @Column(name = "smtp_host", length = MAX_LENGTH)
+    private String smtpHost;
+
+    @Column(name = "smtp_port")
+    private Integer smtpPort;
+
     protected Mailbox() {
     }
 
@@ -77,19 +86,18 @@ public class Mailbox {
             throw new IllegalArgumentException("Los datos de la casilla son obligatorios");
         }
         this.name = required(settings.name(), "El nombre de la casilla");
-        // Los nombres de servidor no distinguen mayúsculas.
-        this.host = required(settings.host(), "El servidor").toLowerCase(Locale.ROOT);
-        if (this.host.contains(" ") || this.host.contains("/") || this.host.contains(":")) {
-            throw new IllegalArgumentException("El servidor debe ser un nombre de host, sin protocolo ni puerto");
-        }
-        int port = settings.port() == null ? DEFAULT_PORT : settings.port();
-        if (port < 1 || port > 65535) {
-            throw new IllegalArgumentException("El puerto debe estar entre 1 y 65535");
-        }
-        this.port = port;
+        this.host = hostName(settings.host(), "El servidor");
+        this.port = port(settings.port(), DEFAULT_PORT);
         this.username = required(settings.username(), "El usuario");
         this.folder = settings.folder() == null || settings.folder().isBlank()
                 ? DEFAULT_FOLDER : required(settings.folder(), "La carpeta");
+        if (settings.smtpHost() == null || settings.smtpHost().isBlank()) {
+            this.smtpHost = null;
+            this.smtpPort = null;
+        } else {
+            this.smtpHost = hostName(settings.smtpHost(), "El servidor SMTP");
+            this.smtpPort = port(settings.smtpPort(), DEFAULT_SMTP_PORT);
+        }
     }
 
     public void changePassword(String passwordEncrypted) {
@@ -106,6 +114,23 @@ public class Mailbox {
         }
         this.lastCheckedAt = checkedAt;
         this.lastError = error == null ? null : error.substring(0, Math.min(error.length(), 500));
+    }
+
+    private static String hostName(String value, String label) {
+        // Los nombres de servidor no distinguen mayúsculas.
+        String host = required(value, label).toLowerCase(Locale.ROOT);
+        if (host.contains(" ") || host.contains("/") || host.contains(":")) {
+            throw new IllegalArgumentException(label + " debe ser un nombre de host, sin protocolo ni puerto");
+        }
+        return host;
+    }
+
+    private static int port(Integer value, int defaultPort) {
+        int port = value == null ? defaultPort : value;
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("El puerto debe estar entre 1 y 65535");
+        }
+        return port;
     }
 
     private static String required(String value, String label) {
@@ -159,7 +184,28 @@ public class Mailbox {
         return client;
     }
 
-    /** Datos editables de la casilla. Puerto y carpeta son opcionales: se usan 993 e INBOX. */
-    public record Settings(String name, String host, Integer port, String username, String folder) {
+    /** Nulo si la casilla no tiene SMTP configurado. */
+    public String getSmtpHost() {
+        return smtpHost;
+    }
+
+    public Integer getSmtpPort() {
+        return smtpPort;
+    }
+
+    public boolean hasSmtp() {
+        return smtpHost != null;
+    }
+
+    /**
+     * Datos editables de la casilla. Puerto y carpeta son opcionales: se usan 993 e INBOX. Sin
+     * {@code smtpHost} no hay SMTP; con él, el puerto por defecto es 465 (SMTPS).
+     */
+    public record Settings(String name, String host, Integer port, String username, String folder,
+                           String smtpHost, Integer smtpPort) {
+        /** Casilla solo de lectura, sin SMTP. */
+        public Settings(String name, String host, Integer port, String username, String folder) {
+            this(name, host, port, username, folder, null, null);
+        }
     }
 }

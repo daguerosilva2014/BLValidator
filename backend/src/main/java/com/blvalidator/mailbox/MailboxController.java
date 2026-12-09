@@ -61,19 +61,20 @@ public class MailboxController {
 
     /** {@code password} es obligatoria al crear; al editar, si viene nula o vacía se conserva la actual. */
     public record MailboxRequest(String name, String host, Integer port, String username, String password,
-                                 String folder) {
+                                 String folder, String smtpHost, Integer smtpPort) {
         Mailbox.Settings settings() {
-            return new Mailbox.Settings(name, host, port, username, folder);
+            return new Mailbox.Settings(name, host, port, username, folder, smtpHost, smtpPort);
         }
     }
 
     /** No incluye la contraseña, ni siquiera cifrada. {@code lastError} es nulo si el último sondeo salió bien. */
     public record MailboxResponse(UUID id, String name, String host, int port, String username, String folder,
-                                  Instant connectedAt, Instant lastCheckedAt, String lastError) {
+                                  Instant connectedAt, Instant lastCheckedAt, String lastError, String smtpHost,
+                                  Integer smtpPort) {
         static MailboxResponse from(Mailbox mailbox) {
             return new MailboxResponse(mailbox.getId(), mailbox.getName(), mailbox.getHost(), mailbox.getPort(),
                     mailbox.getUsername(), mailbox.getFolder(), mailbox.getConnectedAt(), mailbox.getLastCheckedAt(),
-                    mailbox.getLastError());
+                    mailbox.getLastError(), mailbox.getSmtpHost(), mailbox.getSmtpPort());
         }
     }
 }

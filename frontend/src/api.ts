@@ -1,6 +1,8 @@
 import { clearToken, getToken } from './auth'
 import type {
   Account,
+  AuditArea,
+  AuditEvent,
   AuthSession,
   BlHistory,
   BlSummary,
@@ -11,12 +13,15 @@ import type {
   PageResponse,
   Role,
   Section,
+  SenderNotice,
+  SenderNoticePreview,
   Template,
   UserSummary,
 } from './types'
 
 const BASE_URL = '/api/v1'
 export const HISTORY_PAGE_SIZE = 20
+export const AUDIT_PAGE_SIZE = 50
 
 export class ApiError extends Error {
   constructor(
@@ -41,6 +46,9 @@ export type MailboxInput = {
   username: string
   password?: string
   folder: string
+  // Sin smtpHost la casilla solo lee; el backend usa 465 si falta el puerto.
+  smtpHost?: string
+  smtpPort?: number
 }
 
 let onUnauthorized: () => void = () => {}
@@ -161,6 +169,11 @@ export const api = {
       method: 'POST',
     }),
 
+  listAuditEvents: (page: number, area: AuditArea | null) =>
+    request<PageResponse<AuditEvent>>(
+      `/audit-events?page=${page}&size=${AUDIT_PAGE_SIZE}${area ? `&area=${area}` : ''}`,
+    ),
+
   listProcessedBls: (page: number) =>
     request<PageResponse<BlSummary>>(`/processed-bls?page=${page}&size=${HISTORY_PAGE_SIZE}`),
   getProcessedBl: (id: string) => request<BlHistory>(`/processed-bls/${id}`),
@@ -174,6 +187,13 @@ export const api = {
     request<BlHistory>(`/processed-bls/${id}/reprocess`, { method: 'POST' }),
   approveBl: (id: string) =>
     request<BlHistory>(`/processed-bls/${id}/approve`, { method: 'POST' }),
+  previewSenderNotice: (blId: string) =>
+    request<SenderNoticePreview>(`/processed-bls/${blId}/sender-notice-preview`),
+  // 202: el aviso queda pendiente y el backend lo envía en segundo plano.
+  requestSenderNotice: (blId: string) =>
+    request<SenderNotice>(`/processed-bls/${blId}/sender-notices`, { method: 'POST' }),
+  listSenderNotices: (blId: string) =>
+    request<SenderNotice[]>(`/processed-bls/${blId}/sender-notices`),
   // Con fetch y no con un enlace: un <a href> no puede enviar el header Authorization.
   downloadDocument: async (id: string) =>
     (await send(`/processed-bls/${id}/document`)).blob(),

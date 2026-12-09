@@ -76,4 +76,22 @@ public class IngestedAttachment {
     public String getSender() {
         return sender;
     }
+
+    /** Nulo si la casilla se borró. */
+    public UUID getMailboxId() {
+        return mailboxId;
+    }
+
+    /** Message-ID del correo, o "uid:&lt;uidvalidity&gt;:&lt;uid&gt;" si no lo tenía. */
+    public String getMessageKey() {
+        return messageKey;
+    }
+
+    public String getSubject() {
+        return subject;
+    }
+
+    public String getFileName() {
+        return fileName;
+    }
 }

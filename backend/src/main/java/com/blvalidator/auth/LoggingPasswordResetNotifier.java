@@ -7,8 +7,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Solo para desarrollo y para la demo: escribe el enlace en el log. El enlace permite elegir una contraseña,
- * por eso fuera de los perfiles "dev" y "demo" no existe, y la aplicación no arranca sin otra implementación
- * (el envío por correo llega con E6).
+ * por eso fuera de los perfiles "dev" y "demo" no existe y se usa {@link SmtpPasswordResetNotifier}.
  */
 @Component
 @Profile({"dev", "demo"})
