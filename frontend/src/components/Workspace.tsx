@@ -140,8 +140,11 @@ export function Workspace({ account, onSignOut, onSignOutEverywhere }: Props) {
               className="button button-quiet button-small"
               onClick={() => void onSignOutEverywhere()}
               title="Invalida la sesión en todos los navegadores y dispositivos"
+              aria-label="Cerrar sesión en todos los dispositivos"
             >
-              Cerrar sesión en todos los dispositivos
+              {/* En pantallas angostas se muestra el texto corto; el nombre accesible sigue completo. */}
+              <span className="label-long">Cerrar sesión en todos los dispositivos</span>
+              <span className="label-short">Salir de todos</span>
             </button>
             <button
               className="button button-secondary button-small"

@@ -4,7 +4,7 @@
 
 Proyecto en desarrollo para validar Master Bills of Lading. Cada empresa se registra con su primer administrador e invita a su equipo; los datos de una empresa nunca son visibles para otra. Desde la interfaz web se configuran plantillas (campos esperados del Consignee y de Description of goods) y navieras (prefijo del número de BL), y se sube un BL en PDF: un modelo con visión (Gemini) lee el número y los campos, el backend los compara con la plantilla de la naviera y guarda el resultado y su historial en PostgreSQL.
 
-**Limitaciones actuales:** los enlaces de invitación y recuperación se envían por correo con el SMTP del sistema, una persona puede avisarle al remitente de un BL con errores desde el detalle del BL y un ADMIN ve el registro de auditoría de su empresa (de retención indefinida, por ahora), el límite de intentos vive en memoria, el historial de resultados no se elimina automáticamente (solo los PDF, a los 7 días) y la lectura con Gemini todavía no se verificó con documentos reales.
+**Limitaciones actuales:** los enlaces de invitación y recuperación se envían por correo con el SMTP del sistema, una persona puede avisarle al remitente de un BL con errores desde el detalle del BL y un ADMIN ve el registro de auditoría de su empresa (de retención indefinida, por ahora), los resultados de cada BL se conservan sin plazo y solo los PDF se borran a los 7 días (decisión en el ADR 0012) y la lectura con Gemini todavía no se verificó con documentos reales.
 
 ## Ejecutar en desarrollo
 
@@ -59,7 +59,7 @@ Abrí la dirección que muestra Vite. En desarrollo, Vite reenvía `/api` al bac
 
 **Buscar en el historial:** sobre la tabla de **BL procesados** se filtra por número (contiene), estado, origen (subido a mano o por correo) y rango de fechas; **Filtrar** aplica los filtros, que se mantienen al cambiar de página, y **Limpiar** los quita. Las fechas se interpretan en la zona horaria del navegador y el día "Hasta" se incluye completo.
 
-**Usuarios y permisos:** el ADMIN invita usuarios desde **Usuarios**; la persona elige su contraseña con el enlace (en desarrollo, copialo del log del backend). Un `USER` puede ver todo, crear plantillas, editar sus campos y procesar BL; solo el `ADMIN` crea o edita navieras y administra usuarios. Las sesiones duran 8 horas; **Cerrar sesión en todos los dispositivos**, cambiar la contraseña o deshabilitar al usuario invalidan los tokens anteriores. Tras 5 ingresos fallidos en 15 minutos para el mismo email e IP, el login responde 429.
+**Usuarios y permisos:** el ADMIN invita usuarios desde **Usuarios**; la persona elige su contraseña con el enlace (en desarrollo, copialo del log del backend). Un `USER` puede ver todo, crear plantillas, editar sus campos y procesar BL; solo el `ADMIN` crea o edita navieras y administra usuarios. Las sesiones duran 8 horas; **Cerrar sesión en todos los dispositivos**, cambiar la contraseña o deshabilitar al usuario invalidan los tokens anteriores. Tras 5 ingresos fallidos para el mismo email e IP, el login responde 429 y recupera un intento cada 3 minutos. El límite se guarda en PostgreSQL (Bucket4j), así que un reinicio del backend no lo borra; para destrabarlo en desarrollo: `DELETE FROM rate_limit_buckets;`.
 
 ## Ejecutar como en producción (local)
 

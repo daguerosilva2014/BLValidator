@@ -17,6 +17,7 @@
         <java.version>21</java.version>
         <!-- Spring Boot 3.3 trae Testcontainers 1.19, que usa una API de Docker que Docker 29 ya no acepta. -->
         <testcontainers.version>1.21.4</testcontainers.version>
+        <bucket4j.version>8.23.0</bucket4j.version>
     </properties>
     <dependencies>
         <dependency>
@@ -45,6 +46,12 @@
             <!-- Valida la firma y la expiración del JWT (HS256) y aporta el codificador Nimbus. -->
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+        <!-- Límite de intentos (token bucket) con el estado guardado en PostgreSQL. -->
+        <dependency>
+            <groupId>com.bucket4j</groupId>
+            <artifactId>bucket4j_jdk17-postgresql</artifactId>
+            <version>${bucket4j.version}</version>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>

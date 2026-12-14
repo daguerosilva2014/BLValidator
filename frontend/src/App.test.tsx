@@ -105,6 +105,11 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
     backend.sessions['token-new'] = account
     return json(201, { token: 'token-new', account })
   }
+  if (method === 'POST' && path === '/auth/logout-all') {
+    // El servidor invalida todas las sesiones de la cuenta.
+    backend.sessions = {}
+    return json(204)
+  }
   if (method === 'POST' && path === '/auth/password-recovery') return json(204)
   if (method === 'POST' && path === '/auth/password-reset') {
     return body.token === 'enlace-valido'
@@ -1229,6 +1234,17 @@ describe('sesión y permisos', () => {
     await renderLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
     expect(await screen.findByRole('button', { name: 'Ingresar' })).toBeTruthy()
+    expect(sessionStorage.getItem('blvalidator.token')).toBeNull()
+  })
+
+  it('cierra la sesión en todos los dispositivos con el nombre accesible completo', async () => {
+    await renderLoaded()
+    // En pantallas angostas el botón dice "Salir de todos", pero se anuncia con el texto completo.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Cerrar sesión en todos los dispositivos' }),
+    )
+    expect(await screen.findByText('Cerraste la sesión en todos los dispositivos.')).toBeTruthy()
+    expect(backend.sessions).toEqual({})
     expect(sessionStorage.getItem('blvalidator.token')).toBeNull()
   })
 

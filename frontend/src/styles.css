@@ -1509,3 +1509,35 @@ td {
 .history-date span {
   white-space: nowrap;
 }
+
+/* Pantallas angostas: el menú es una fila que se desliza de costado y la barra superior se compacta. */
+.label-short {
+  display: none;
+}
+@media (max-width: 680px) {
+  .navigation {
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* El degradado del borde derecho indica que hay más opciones. */
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+    /* Al final del desplazamiento, la última opción queda fuera del degradado. */
+    padding-right: 48px;
+  }
+  .navigation::-webkit-scrollbar {
+    display: none;
+  }
+  .nav-item {
+    flex: none;
+    white-space: nowrap;
+  }
+  .breadcrumb > span:not(.breadcrumb-divider),
+  .breadcrumb-divider {
+    display: none;
+  }
+  .topbar-right .label-long {
+    display: none;
+  }
+  .topbar-right .label-short {
+    display: inline;
+  }
+}

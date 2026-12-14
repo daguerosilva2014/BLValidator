@@ -1,7 +1,6 @@
 package com.blvalidator.auth;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,13 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
-    private static final int MAX_LOGIN_FAILURES = 5;
-    private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
-    private static final int MAX_REGISTRATIONS = 5;
-    private static final Duration REGISTRATION_WINDOW = Duration.ofHours(1);
-    private static final int MAX_RECOVERY_REQUESTS = 3;
-    private static final Duration RECOVERY_WINDOW = Duration.ofMinutes(15);
-
     private final ClientRepository clients;
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -53,9 +45,7 @@ public class AuthService {
     /** Crea la empresa y su primer ADMIN, y deja la sesión iniciada. */
     @Transactional
     public AuthSession register(String companyName, String email, String password, String clientIp) {
-        String key = "register:" + clientIp;
-        limiter.checkAllowed(key, MAX_REGISTRATIONS);
-        limiter.recordAttempt(key, REGISTRATION_WINDOW);
+        limiter.consume(LimitedAction.REGISTRATION, clientIp);
 
         String normalizedEmail = User.normalizeEmail(email);
         PasswordPolicy.validate(password);
@@ -74,17 +64,17 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthSession login(String email, String password, String clientIp) {
         String normalizedEmail = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
-        String key = "login:" + normalizedEmail + "|" + clientIp;
-        limiter.checkAllowed(key, MAX_LOGIN_FAILURES);
+        // Cada intento gasta una ficha; un login correcto las devuelve todas.
+        String subject = normalizedEmail + "|" + clientIp;
+        limiter.consume(LimitedAction.LOGIN, subject);
 
         Optional<User> user = users.findByEmail(normalizedEmail);
         String hash = user.filter(User::hasPassword).map(User::getPasswordHash).orElse(dummyPasswordHash);
         boolean passwordMatches = password != null && passwordEncoder.matches(password, hash);
         if (user.isEmpty() || !user.get().hasPassword() || !user.get().isEnabled() || !passwordMatches) {
-            limiter.recordAttempt(key, LOGIN_WINDOW);
             throw new InvalidCredentialsException();
         }
-        limiter.reset(key);
+        limiter.reset(LimitedAction.LOGIN, subject);
         return new AuthSession(jwt.issue(user.get()), AccountInfo.from(user.get()));
     }
 
@@ -106,9 +96,7 @@ public class AuthService {
     @Transactional
     public void requestPasswordReset(String email, String clientIp) {
         String normalizedEmail = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
-        String key = "recovery:" + normalizedEmail + "|" + clientIp;
-        limiter.checkAllowed(key, MAX_RECOVERY_REQUESTS);
-        limiter.recordAttempt(key, RECOVERY_WINDOW);
+        limiter.consume(LimitedAction.PASSWORD_RECOVERY, normalizedEmail + "|" + clientIp);
         users.findByEmail(normalizedEmail)
                 .filter(User::isEnabled)
                 .ifPresent(user -> passwordTokens.issueAndSend(user, PasswordTokenPurpose.RESET));
