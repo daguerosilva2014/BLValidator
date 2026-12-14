@@ -37,3 +37,6 @@ blvalidator:
   notice:
     # Igual que el sondeo: los tests llaman al envío directamente.
     sending-enabled: false
+  reading:
+    # Igual: ReadingRetryJobTest llama a la tarea directamente.
+    retry-enabled: false

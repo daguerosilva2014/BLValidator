@@ -44,7 +44,7 @@ export const errorReasonLabels: Record<ErrorReason, string> = {
   DOCUMENT_UNREADABLE:
     'El documento no se pudo leer con seguridad. Revisalo manualmente.',
   READING_SERVICE_FAILED:
-    'Falló el servicio de lectura. El documento no tiene por qué estar mal: podés reprocesarlo.',
+    'Falló el servicio de lectura. El documento no tiene por qué estar mal: el sistema lo va a reintentar solo durante la próxima hora, o podés reprocesarlo.',
 }
 
 const dateFormat = new Intl.DateTimeFormat('es-AR', {

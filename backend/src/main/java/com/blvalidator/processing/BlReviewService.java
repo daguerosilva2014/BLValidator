@@ -24,8 +24,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Acciones de revisión sobre un BL en ERROR: reprocesarlo, aprobarlo manualmente y ver su PDF. */
 @Service
 public class BlReviewService {
-    /** Un candado más viejo se considera abandonado (por ejemplo, si el servidor se reinició a mitad). */
-    static final Duration LOCK_TIMEOUT = Duration.ofMinutes(5);
+    /**
+     * Un candado más viejo se considera abandonado (por ejemplo, si el servidor se reinició a mitad). Debe superar
+     * lo que puede tardar un reproceso: dos lecturas de hasta 90 s, cada una con un reintento (unos 6 minutos).
+     */
+    static final Duration LOCK_TIMEOUT = Duration.ofMinutes(10);
 
     private final ProcessedBlRepository bls;
     private final ValidationAttemptRepository attempts;
@@ -59,7 +62,23 @@ public class BlReviewService {
      */
     public BlHistory reprocess(UUID clientId, UUID userId, UUID blId) {
         requireIds(clientId, userId, blId);
-        byte[] pdf = transactions.execute(status -> lockForReprocessing(clientId, blId));
+        reprocessAs(clientId, userId, blId, false);
+        return history.getHistory(clientId, blId);
+    }
+
+    /**
+     * Reproceso automático de {@link ReadingRetryJob}: sin autor, y solo si el último intento sigue siendo una
+     * falla del servicio de lectura (si una persona lo reprocesó entre medio, no hace nada).
+     */
+    public void retryAfterServiceFailure(UUID clientId, UUID blId) {
+        if (clientId == null || blId == null) {
+            throw new IllegalArgumentException("La empresa y el BL son obligatorios");
+        }
+        reprocessAs(clientId, null, blId, true);
+    }
+
+    private void reprocessAs(UUID clientId, UUID userId, UUID blId, boolean onlyAfterServiceFailure) {
+        byte[] pdf = transactions.execute(status -> lockForReprocessing(clientId, blId, onlyAfterServiceFailure));
         try {
             ProcessingOutcome outcome = pdfProcessing.evaluate(clientId, pdf);
             processing.saveRetry(clientId, userId, blId, outcome);
@@ -68,7 +87,6 @@ public class BlReviewService {
             transactions.executeWithoutResult(status -> releaseLock(clientId, blId));
             throw exception;
         }
-        return history.getHistory(clientId, blId);
     }
 
     public BlHistory approve(UUID clientId, UUID userId, UUID blId) {
@@ -101,10 +119,14 @@ public class BlReviewService {
                 .orElseThrow(() -> new NotFoundException("El documento no está disponible"));
     }
 
-    private byte[] lockForReprocessing(UUID clientId, UUID blId) {
+    private byte[] lockForReprocessing(UUID clientId, UUID blId, boolean onlyAfterServiceFailure) {
         ProcessedBl bl = findForUpdate(clientId, blId);
-        if (latestAttempt(clientId, blId).getStatus() != ValidationResult.Status.ERROR) {
+        ValidationAttempt latest = latestAttempt(clientId, blId);
+        if (latest.getStatus() != ValidationResult.Status.ERROR) {
             throw new IllegalStateException("Solo se puede reprocesar un BL en ERROR");
+        }
+        if (onlyAfterServiceFailure && latest.getErrorReason() != ErrorReason.READING_SERVICE_FAILED) {
+            throw new IllegalStateException("El último intento ya no es una falla del servicio de lectura");
         }
         if (bl.isProcessing(clock.instant(), LOCK_TIMEOUT)) {
             throw new IllegalStateException("El BL ya se está reprocesando");

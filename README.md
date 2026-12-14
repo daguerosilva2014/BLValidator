@@ -142,6 +142,13 @@ El lector visual usa la [Interactions API](https://ai.google.dev/gemini-api/docs
 
 El procesamiento depende solo de la interfaz `BlDocumentReader`; cambiar de proveedor implica escribir otro adaptador (ver `docs/adr/0001-lector-visual-detras-de-interfaz.md`).
 
+**Cuando Gemini falla** (saturado, límite de uso o caído), el sistema se recupera solo:
+- **Reintento inmediato:** ante 429 o 5xx, repite la lectura una vez a los 3 s. El log dice qué respondió Gemini (por ejemplo, `Gemini respondió 503`), sin la clave ni el contenido.
+- **Reproceso automático:** si igual falla, el BL queda en `ERROR` "Falló el servicio de lectura" y una tarea lo reprocesa sola a los 5, 15 y 60 minutos. El intento queda sin autor y en la auditoría figura como "reprocesado automáticamente".
+- **Después de 4 fallas,** queda para **Reprocesar** a mano.
+
+La frecuencia de revisión se configura con `blvalidator.reading.retry-check-interval` (`PT1M` por defecto). Ver `docs/adr/0011-reintentos-ante-fallas-del-servicio-de-lectura.md`.
+
 Para probar la API real con un archivo local, desde `backend` configura las variables y ejecuta la prueba de integración explícitamente:
 
 ```bash

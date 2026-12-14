@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -15,6 +16,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.UUID;
 
@@ -181,6 +183,45 @@ class GeminiDocumentReaderTest {
 
         assertThatThrownBy(() -> reader.readBlNumber(pdf)).isInstanceOf(DocumentReadingException.class)
                 .hasMessageNotContaining("detalle sensible");
+        server.verify();
+    }
+
+    @Test
+    void retriesOnceWhenTheServiceIsOverloaded() throws Exception {
+        server.expect(once(), requestTo(INTERACTIONS_URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        server.expect(once(), requestTo(INTERACTIONS_URL))
+                .andRespond(withSuccess(response("{\"status\":\"FOUND\",\"value\":\"ABC123\"}"), MediaType.APPLICATION_JSON));
+
+        assertThat(reader.readBlNumber(pdf)).isEqualTo(new ReadValue(FOUND, "ABC123"));
+        server.verify();
+    }
+
+    @Test
+    void reportsTheStatusWhenTheRetryAlsoFails() {
+        server.expect(times(2), requestTo(INTERACTIONS_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+        assertThatThrownBy(() -> reader.readBlNumber(pdf)).isInstanceOf(DocumentReadingException.class)
+                .hasMessageContaining("429");
+        server.verify();
+    }
+
+    @Test
+    void doesNotRetryClientErrors() {
+        server.expect(once(), requestTo(INTERACTIONS_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
+
+        assertThatThrownBy(() -> reader.readBlNumber(pdf)).isInstanceOf(DocumentReadingException.class)
+                .hasMessageContaining("400");
+        server.verify();
+    }
+
+    @Test
+    void doesNotRetryTimeouts() {
+        server.expect(once(), requestTo(INTERACTIONS_URL)).andRespond(request -> {
+            throw new SocketTimeoutException("Read timed out");
+        });
+
+        assertThatThrownBy(() -> reader.readBlNumber(pdf)).isInstanceOf(DocumentReadingException.class)
+                .hasMessageContaining("a tiempo");
         server.verify();
     }
 

@@ -75,11 +75,14 @@ public class BlProcessingService {
         return new BlProcessingResult(bl.getId(), attempt.getId(), outcome.validation());
     }
 
-    /** Agrega el intento de un reproceso y libera el candado del BL. */
+    /**
+     * Agrega el intento de un reproceso y libera el candado del BL. {@code userId} es quien lo pidió, o nulo si lo
+     * hizo el sistema (reintento automático tras una falla del servicio de lectura).
+     */
     @Transactional
     public BlProcessingResult saveRetry(UUID clientId, UUID userId, UUID blId, ProcessingOutcome outcome) {
-        if (clientId == null || userId == null || blId == null || outcome == null) {
-            throw new IllegalArgumentException("La empresa, el usuario, el BL y el resultado son obligatorios");
+        if (clientId == null || blId == null || outcome == null) {
+            throw new IllegalArgumentException("La empresa, el BL y el resultado son obligatorios");
         }
         ProcessedBl bl = bls.findByIdAndClientIdForUpdate(blId, clientId)
                 .orElseThrow(() -> new NotFoundException("El BL no está disponible"));
@@ -92,7 +95,8 @@ public class BlProcessingService {
         bl.finishProcessing();
         ValidationAttempt attempt = history.saveAttempt(clientId, blId, userId, outcome.validation());
         audit.record(clientId, AuditAction.BL_REPROCESSED, blId,
-                "BL " + number(bl.getBlNumber()) + " reprocesado: " + describe(outcome.validation()));
+                "BL " + number(bl.getBlNumber()) + (userId == null ? " reprocesado automáticamente: " : " reprocesado: ")
+                        + describe(outcome.validation()));
         return new BlProcessingResult(blId, attempt.getId(), outcome.validation());
     }
 
