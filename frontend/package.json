@@ -10,7 +10,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate:api": "openapi-typescript openapi.json -o src/api-schema.ts"
   },
   "dependencies": {
     "lucide-react": "1.31.0",
@@ -25,6 +26,12 @@
     "vite": "8.2.1",
     "@testing-library/react": "16.3.2",
     "jsdom": "30.0.1",
-    "vitest": "4.1.10"
+    "vitest": "4.1.10",
+    "openapi-typescript": "7.13.0"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   }
 }

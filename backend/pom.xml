@@ -18,6 +18,8 @@
         <!-- Spring Boot 3.3 trae Testcontainers 1.19, que usa una API de Docker que Docker 29 ya no acepta. -->
         <testcontainers.version>1.21.4</testcontainers.version>
         <bucket4j.version>8.23.0</bucket4j.version>
+        <!-- La línea 2.6 de springdoc es la que corresponde a Spring Boot 3.3. -->
+        <springdoc.version>2.6.0</springdoc.version>
     </properties>
     <dependencies>
         <dependency>
@@ -52,6 +54,12 @@
             <groupId>com.bucket4j</groupId>
             <artifactId>bucket4j_jdk17-postgresql</artifactId>
             <version>${bucket4j.version}</version>
+        </dependency>
+        <!-- Genera la especificación OpenAPI desde los controllers. Solo la API JSON, sin Swagger UI. -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>

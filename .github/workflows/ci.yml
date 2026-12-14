@@ -42,5 +42,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # openapi.json lo controla OpenApiContractTest en el backend; acá se controla que los tipos salgan de él.
+      - name: Tipos generados al día con openapi.json
+        run: npm run generate:api && git diff --exit-code src/api-schema.ts
       - run: npm test
       - run: npm run build

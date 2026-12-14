@@ -1,0 +1,1544 @@
+{
+  "openapi" : "3.0.1",
+  "info" : {
+    "title" : "BL Validator API",
+    "version" : "v1"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "paths" : {
+    "/api/v1/audit-events" : {
+      "get" : {
+        "operationId" : "list_6",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50
+          }
+        }, {
+          "in" : "query",
+          "name" : "area",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "ACCOUNT", "CONFIGURATION", "BL" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseAuditEventResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "audit-controller" ]
+      }
+    },
+    "/api/v1/auth/login" : {
+      "post" : {
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthSession"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/logout-all" : {
+      "post" : {
+        "operationId" : "logoutEverywhere",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/me" : {
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/password-recovery" : {
+      "post" : {
+        "operationId" : "requestPasswordReset",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PasswordRecoveryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/password-reset" : {
+      "post" : {
+        "operationId" : "resetPassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/register" : {
+      "post" : {
+        "operationId" : "register",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/carriers" : {
+      "get" : {
+        "operationId" : "list_5",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CarrierResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "carrier-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CarrierRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CarrierResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "carrier-controller" ]
+      }
+    },
+    "/api/v1/carriers/{carrierId}" : {
+      "put" : {
+        "operationId" : "update_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "carrierId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CarrierRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CarrierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "carrier-controller" ]
+      }
+    },
+    "/api/v1/mailboxes" : {
+      "get" : {
+        "operationId" : "list_4",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MailboxResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "mailbox-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MailboxRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MailboxResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "mailbox-controller" ]
+      }
+    },
+    "/api/v1/mailboxes/{mailboxId}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "mailboxId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "mailbox-controller" ]
+      },
+      "put" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "mailboxId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MailboxRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MailboxResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "mailbox-controller" ]
+      }
+    },
+    "/api/v1/mailboxes/{mailboxId}/connection-test" : {
+      "post" : {
+        "operationId" : "testConnection",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "mailboxId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionTestResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "mailbox-controller" ]
+      }
+    },
+    "/api/v1/processed-bls" : {
+      "get" : {
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "VALIDATED", "REJECTED", "ERROR" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "source",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "UPLOAD", "EMAIL" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "blNumber",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseBlSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "processed-bl-controller" ]
+      },
+      "post" : {
+        "operationId" : "upload",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "file" : {
+                    "type" : "string",
+                    "format" : "binary"
+                  }
+                },
+                "required" : [ "file" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlHistory"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "processed-bl-controller" ]
+      }
+    },
+    "/api/v1/processed-bls/{blId}" : {
+      "get" : {
+        "operationId" : "detail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "blId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlHistory"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "processed-bl-controller" ]
+      }
+    },
+    "/api/v1/processed-bls/{blId}/approve" : {
+      "post" : {
+        "operationId" : "approve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "blId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlHistory"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "processed-bl-controller" ]
+      }
+    },
+    "/api/v1/processed-bls/{blId}/document" : {
+      "get" : {
+        "operationId" : "document",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "blId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "processed-bl-controller" ]
+      }
+    },
+    "/api/v1/processed-bls/{blId}/reprocess" : {
+      "post" : {
+        "operationId" : "reprocess",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "blId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlHistory"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "processed-bl-controller" ]
+      }
+    },
+    "/api/v1/processed-bls/{blId}/sender-notice-preview" : {
+      "get" : {
+        "operationId" : "preview",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "blId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticePreview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "sender-notice-controller" ]
+      }
+    },
+    "/api/v1/processed-bls/{blId}/sender-notices" : {
+      "get" : {
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "blId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/NoticeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "sender-notice-controller" ]
+      },
+      "post" : {
+        "operationId" : "request",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "blId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeResponse"
+                }
+              }
+            },
+            "description" : "Accepted"
+          }
+        },
+        "tags" : [ "sender-notice-controller" ]
+      }
+    },
+    "/api/v1/templates" : {
+      "get" : {
+        "operationId" : "list_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/TemplateResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "template-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateTemplateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TemplateResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "template-controller" ]
+      }
+    },
+    "/api/v1/templates/{templateId}/fields" : {
+      "post" : {
+        "operationId" : "addField",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FieldRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FieldResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "template-controller" ]
+      }
+    },
+    "/api/v1/templates/{templateId}/fields/{fieldId}" : {
+      "delete" : {
+        "operationId" : "deleteField",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fieldId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "template-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateField",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fieldId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FieldRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FieldResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "template-controller" ]
+      }
+    },
+    "/api/v1/users" : {
+      "get" : {
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/UserResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "user-controller" ]
+      },
+      "post" : {
+        "operationId" : "invite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InviteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "user-controller" ]
+      }
+    },
+    "/api/v1/users/{userId}/status" : {
+      "put" : {
+        "operationId" : "setStatus",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "user-controller" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "AccountInfo" : {
+        "required" : [ "clientId", "clientName", "email", "role", "userId" ],
+        "type" : "object",
+        "properties" : {
+          "clientId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "clientName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "ADMIN", "USER" ]
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "AttemptDetails" : {
+        "required" : [ "approvedManually", "createdAt", "createdByEmail", "errorReason", "fields", "id", "status" ],
+        "type" : "object",
+        "properties" : {
+          "approvedManually" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdByEmail" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "errorReason" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CARRIER_NOT_FOUND", "NO_EVALUABLE_FIELDS", "BL_NUMBER_NOT_FOUND", "DOCUMENT_UNREADABLE", "READING_SERVICE_FAILED" ]
+          },
+          "fields" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldEvaluation"
+            }
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "VALIDATED", "REJECTED", "ERROR" ]
+          }
+        }
+      },
+      "AuditEventResponse" : {
+        "required" : [ "action", "actorEmail", "area", "id", "occurredAt", "summary", "targetId", "targetType" ],
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string",
+            "enum" : [ "COMPANY_REGISTERED", "USER_INVITED", "USER_ENABLED", "USER_DISABLED", "PASSWORD_CHANGED", "SESSIONS_REVOKED", "TEMPLATE_CREATED", "TEMPLATE_FIELD_ADDED", "TEMPLATE_FIELD_UPDATED", "TEMPLATE_FIELD_DELETED", "CARRIER_CREATED", "CARRIER_UPDATED", "MAILBOX_CREATED", "MAILBOX_UPDATED", "MAILBOX_DELETED", "BL_UPLOADED", "BL_RECEIVED_BY_EMAIL", "BL_REPROCESSED", "BL_APPROVED_MANUALLY", "SENDER_NOTICE_REQUESTED", "SENDER_NOTICE_FAILED" ]
+          },
+          "actorEmail" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "area" : {
+            "type" : "string",
+            "enum" : [ "ACCOUNT", "CONFIGURATION", "BL" ]
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "occurredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "targetType" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AuthSession" : {
+        "required" : [ "account", "token" ],
+        "type" : "object",
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/AccountInfo"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BlHistory" : {
+        "required" : [ "attempts", "blId", "blNumber", "documentAvailable", "documentRetentionDays", "receivedFrom", "source" ],
+        "type" : "object",
+        "properties" : {
+          "attempts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AttemptDetails"
+            }
+          },
+          "blId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "blNumber" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "documentAvailable" : {
+            "type" : "boolean"
+          },
+          "documentRetentionDays" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "receivedFrom" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "source" : {
+            "type" : "string",
+            "enum" : [ "UPLOAD", "EMAIL" ]
+          }
+        }
+      },
+      "BlSummary" : {
+        "required" : [ "blId", "blNumber", "errorReason", "processedAt", "source", "status" ],
+        "type" : "object",
+        "properties" : {
+          "blId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "blNumber" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "errorReason" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CARRIER_NOT_FOUND", "NO_EVALUABLE_FIELDS", "BL_NUMBER_NOT_FOUND", "DOCUMENT_UNREADABLE", "READING_SERVICE_FAILED" ]
+          },
+          "processedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "source" : {
+            "type" : "string",
+            "enum" : [ "UPLOAD", "EMAIL" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "VALIDATED", "REJECTED", "ERROR" ]
+          }
+        }
+      },
+      "CarrierRequest" : {
+        "required" : [ "name", "prefix", "templateId" ],
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "prefix" : {
+            "type" : "string"
+          },
+          "templateId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "CarrierResponse" : {
+        "required" : [ "id", "name", "prefix", "templateId" ],
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "prefix" : {
+            "type" : "string"
+          },
+          "templateId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "ConnectionTestResult" : {
+        "required" : [ "message", "success" ],
+        "type" : "object",
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          },
+          "success" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "CreateTemplateRequest" : {
+        "required" : [ "name" ],
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "FieldEvaluation" : {
+        "required" : [ "expectedValue", "foundValue", "name", "result", "section" ],
+        "type" : "object",
+        "properties" : {
+          "expectedValue" : {
+            "type" : "string"
+          },
+          "foundValue" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "result" : {
+            "type" : "string",
+            "enum" : [ "MATCH", "MISMATCH", "MISSING" ]
+          },
+          "section" : {
+            "type" : "string",
+            "enum" : [ "CONSIGNEE", "DESCRIPTION_OF_GOODS" ]
+          }
+        }
+      },
+      "FieldRequest" : {
+        "required" : [ "expectedValue", "name", "section" ],
+        "type" : "object",
+        "properties" : {
+          "expectedValue" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "section" : {
+            "type" : "string",
+            "enum" : [ "CONSIGNEE", "DESCRIPTION_OF_GOODS" ]
+          }
+        }
+      },
+      "FieldResponse" : {
+        "required" : [ "expectedValue", "id", "name", "section" ],
+        "type" : "object",
+        "properties" : {
+          "expectedValue" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "section" : {
+            "type" : "string",
+            "enum" : [ "CONSIGNEE", "DESCRIPTION_OF_GOODS" ]
+          }
+        }
+      },
+      "InviteRequest" : {
+        "required" : [ "email", "role" ],
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "ADMIN", "USER" ]
+          }
+        }
+      },
+      "LoginRequest" : {
+        "required" : [ "email", "password" ],
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MailboxRequest" : {
+        "required" : [ "folder", "host", "name", "password", "port", "smtpHost", "smtpPort", "username" ],
+        "type" : "object",
+        "properties" : {
+          "folder" : {
+            "type" : "string"
+          },
+          "host" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "port" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "smtpHost" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "smtpPort" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "username" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MailboxResponse" : {
+        "required" : [ "connectedAt", "folder", "host", "id", "lastCheckedAt", "lastError", "name", "port", "smtpHost", "smtpPort", "username" ],
+        "type" : "object",
+        "properties" : {
+          "connectedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "folder" : {
+            "type" : "string"
+          },
+          "host" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lastCheckedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "lastError" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "port" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "smtpHost" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "smtpPort" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "username" : {
+            "type" : "string"
+          }
+        }
+      },
+      "NoticePreview" : {
+        "required" : [ "body", "kind", "recipient", "subject" ],
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "CORRECTION", "UNREADABLE" ]
+          },
+          "recipient" : {
+            "type" : "string"
+          },
+          "subject" : {
+            "type" : "string"
+          }
+        }
+      },
+      "NoticeResponse" : {
+        "required" : [ "attemptId", "id", "kind", "lastError", "nextAttemptAt", "recipient", "requestedAt", "sendAttempts", "sentAt", "status", "subject" ],
+        "type" : "object",
+        "properties" : {
+          "attemptId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "CORRECTION", "UNREADABLE" ]
+          },
+          "lastError" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "nextAttemptAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "recipient" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "sendAttempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sentAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "SENT", "FAILED" ]
+          },
+          "subject" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PageResponseAuditEventResponse" : {
+        "required" : [ "items", "page", "size", "totalItems", "totalPages" ],
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AuditEventResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalItems" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "PageResponseBlSummary" : {
+        "required" : [ "items", "page", "size", "totalItems", "totalPages" ],
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BlSummary"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalItems" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "PasswordRecoveryRequest" : {
+        "required" : [ "email" ],
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PasswordResetRequest" : {
+        "required" : [ "password", "token" ],
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RegisterRequest" : {
+        "required" : [ "companyName", "email" ],
+        "type" : "object",
+        "properties" : {
+          "companyName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          }
+        }
+      },
+      "StatusRequest" : {
+        "required" : [ "enabled" ],
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "TemplateResponse" : {
+        "required" : [ "fields", "id", "name" ],
+        "type" : "object",
+        "properties" : {
+          "fields" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldResponse"
+            }
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UserResponse" : {
+        "required" : [ "email", "enabled", "id", "pending", "role" ],
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "pending" : {
+            "type" : "boolean"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "ADMIN", "USER" ]
+          }
+        }
+      }
+    }
+  }
+}

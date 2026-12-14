@@ -8,6 +8,7 @@ import com.blvalidator.common.AuditAction;
 import com.blvalidator.common.PageResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.lang.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,7 +51,8 @@ public class AuditController {
 
     /** {@code actorEmail} es nulo si lo hizo el sistema. */
     public record AuditEventResponse(UUID id, Instant occurredAt, AuditAction.Area area, AuditAction action,
-                                     String targetType, UUID targetId, String actorEmail, String summary) {
+                                     String targetType, @Nullable UUID targetId, @Nullable String actorEmail,
+                                     String summary) {
         static AuditEventResponse from(AuditEvent event) {
             return new AuditEventResponse(event.getId(), event.getOccurredAt(), event.getArea(), event.getAction(),
                     event.getTargetType(), event.getTargetId(), event.getActorEmail(), event.getSummary());

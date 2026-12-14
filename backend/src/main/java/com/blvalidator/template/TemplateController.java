@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.blvalidator.auth.CurrentUser;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -62,10 +63,11 @@ public class TemplateController {
     public record CreateTemplateRequest(String name) {
     }
 
-    public record FieldRequest(DocumentSection section, String name, String expectedValue) {
+    public record FieldRequest(DocumentSection section, String name, @Nullable String expectedValue) {
     }
 
-    public record FieldResponse(UUID id, DocumentSection section, String name, String expectedValue) {
+    public record FieldResponse(UUID id, DocumentSection section, String name,
+                                @Nullable String expectedValue) {
         static FieldResponse from(TemplateField field) {
             return new FieldResponse(field.getId(), field.getSection(), field.getName(), field.getExpectedValue());
         }

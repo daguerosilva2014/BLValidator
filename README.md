@@ -100,6 +100,16 @@ Los backups quedan en el mismo disco que la base: **copialos también fuera del 
 - Frontend: `cd frontend && npm test && npm run build`. Las pruebas simulan la API con un `fetch` falso.
 - **CI:** GitHub Actions (`.github/workflows/ci.yml`) corre las dos suites en cada push y pull request a `master`.
 
+### Contrato de la API y tipos del frontend
+
+Los tipos de las respuestas de la API en el frontend se generan desde `frontend/openapi.json`, la especificación OpenAPI que genera el backend con springdoc (ADR 0016). Si cambiás un DTO:
+
+1. Si un campo puede ser null, marcalo con `@Nullable` (`org.springframework.lang`). Sin la anotación, el contrato lo declara siempre presente y no null.
+2. Regenerá el contrato: `cd backend && mvn test -Dtest=OpenApiContractTest -Dopenapi.update=true`.
+3. Regenerá los tipos: `cd frontend && npm run generate:api`. No edites `src/api-schema.ts` a mano: `src/types.ts` les da nombre.
+
+Si te olvidás de un paso, falla `OpenApiContractTest` o la CI. La especificación solo se genera en los tests: la aplicación no expone `/v3/api-docs`.
+
 ## API
 
 Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authorization: Bearer <token>`. Los errores siguen el estándar RFC 9457 (*Problem Details*): `Content-Type: application/problem+json` y un cuerpo `{ "type", "title", "status", "detail", "instance" }`, donde `detail` es el mensaje para la persona. Códigos: 400 (datos inválidos), 401 (sin sesión válida o credenciales incorrectas), 403 (rol insuficiente), 404 (inexistente o de otra empresa), 409 (conflicto), 413 (archivo de más de 20 MB) o 429 (demasiados intentos).

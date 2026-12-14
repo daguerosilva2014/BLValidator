@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.blvalidator.auth.CurrentUser;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,7 +52,8 @@ public class SenderNoticeController {
     /** {@code lastError} explica el último fallo; {@code nextAttemptAt} es nulo si ya no hay reintentos. */
     public record NoticeResponse(UUID id, UUID attemptId, SenderNotice.Kind kind, SenderNotice.Status status,
                                  String recipient, String subject, Instant requestedAt, int sendAttempts,
-                                 Instant nextAttemptAt, Instant sentAt, String lastError) {
+                                 @Nullable Instant nextAttemptAt, @Nullable Instant sentAt,
+                                 @Nullable String lastError) {
         static NoticeResponse from(SenderNotice notice) {
             return new NoticeResponse(notice.getId(), notice.getAttemptId(), notice.getKind(), notice.getStatus(),
                     notice.getRecipient(), notice.getSubject(), notice.getRequestedAt(), notice.getSendAttempts(),

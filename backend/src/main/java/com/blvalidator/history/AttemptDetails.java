@@ -7,11 +7,12 @@ import java.util.UUID;
 import com.blvalidator.validation.ErrorReason;
 import com.blvalidator.validation.FieldEvaluation;
 import com.blvalidator.validation.ValidationResult;
+import org.springframework.lang.Nullable;
 
 /** {@code createdByEmail} es nulo en los intentos anteriores al registro de autores. */
 public record AttemptDetails(UUID id, Instant createdAt, ValidationResult.Status status,
-                             ErrorReason errorReason, List<FieldEvaluation> fields,
-                             String createdByEmail, boolean approvedManually) {
+                             @Nullable ErrorReason errorReason, List<FieldEvaluation> fields,
+                             @Nullable String createdByEmail, boolean approvedManually) {
     public AttemptDetails {
         fields = List.copyOf(fields);
     }

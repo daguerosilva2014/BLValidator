@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.blvalidator.auth.CurrentUser;
 import com.blvalidator.mailbox.ImapConnector.ConnectionTestResult;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -60,8 +61,9 @@ public class MailboxController {
     }
 
     /** {@code password} es obligatoria al crear; al editar, si viene nula o vacía se conserva la actual. */
-    public record MailboxRequest(String name, String host, Integer port, String username, String password,
-                                 String folder, String smtpHost, Integer smtpPort) {
+    public record MailboxRequest(String name, String host, Integer port, String username,
+                                 @Nullable String password, String folder, @Nullable String smtpHost,
+                                 @Nullable Integer smtpPort) {
         Mailbox.Settings settings() {
             return new Mailbox.Settings(name, host, port, username, folder, smtpHost, smtpPort);
         }
@@ -69,8 +71,8 @@ public class MailboxController {
 
     /** No incluye la contraseña, ni siquiera cifrada. {@code lastError} es nulo si el último sondeo salió bien. */
     public record MailboxResponse(UUID id, String name, String host, int port, String username, String folder,
-                                  Instant connectedAt, Instant lastCheckedAt, String lastError, String smtpHost,
-                                  Integer smtpPort) {
+                                  Instant connectedAt, @Nullable Instant lastCheckedAt, @Nullable String lastError,
+                                  @Nullable String smtpHost, @Nullable Integer smtpPort) {
         static MailboxResponse from(Mailbox mailbox) {
             return new MailboxResponse(mailbox.getId(), mailbox.getName(), mailbox.getHost(), mailbox.getPort(),
                     mailbox.getUsername(), mailbox.getFolder(), mailbox.getConnectedAt(), mailbox.getLastCheckedAt(),

@@ -12,6 +12,11 @@ spring:
   # (RecordingPasswordResetNotifier tiene prioridad) y SmtpPasswordResetNotifierTest usa GreenMail.
   mail:
     host: localhost
+springdoc:
+  api-docs:
+    # OpenApiContractTest la compara con frontend/openapi.json.
+    enabled: true
+  writer-with-order-by-keys: true
 management:
   health:
     mail:

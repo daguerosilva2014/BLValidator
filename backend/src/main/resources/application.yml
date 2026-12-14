@@ -34,6 +34,14 @@ spring:
       "[mail.smtp.timeout]": 10000
       "[mail.smtp.writetimeout]": 10000
 
+springdoc:
+  api-docs:
+    # La especificación OpenAPI solo se genera en los tests, para mantener frontend/openapi.json.
+    # En producción /v3/api-docs no existe: no hace falta publicar el mapa de la API.
+    enabled: false
+  # Claves ordenadas: el archivo generado no cambia de un día a otro si la API no cambió.
+  writer-with-order-by-keys: true
+
 management:
   endpoints:
     web:
