@@ -766,7 +766,8 @@ input::placeholder {
   grid-column: 1/-1;
 }
 .inline-form label,
-.audit-filter label {
+.audit-filter label,
+.history-filter label {
   display: block;
   color: #5b7569;
   font-size: 12px;
@@ -775,7 +776,9 @@ input::placeholder {
 }
 .inline-form input,
 .inline-form select,
-.audit-filter select {
+.audit-filter select,
+.history-filter input,
+.history-filter select {
   width: 100%;
   min-width: 0;
   height: 36px;
@@ -1473,4 +1476,36 @@ td {
   overflow-wrap: anywhere;
   min-width: 260px;
   line-height: 1.5;
+}
+
+/* Filtros del historial de BL */
+.history-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+  padding: 0 19px 15px;
+}
+.history-filter {
+  min-width: 0;
+}
+.history-filter-number {
+  grid-column: 1 / -1;
+}
+.history-filter-actions {
+  display: flex;
+  gap: 8px;
+}
+/* El historial comparte el ancho con el detalle: celdas más angostas que en las tablas de página completa. */
+.processed-layout th,
+.processed-layout td {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+.history-date {
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+.history-date span {
+  white-space: nowrap;
 }

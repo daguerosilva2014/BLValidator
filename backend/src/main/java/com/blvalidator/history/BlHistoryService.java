@@ -1,5 +1,6 @@
 package com.blvalidator.history;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,7 @@ import com.blvalidator.common.NotFoundException;
 import com.blvalidator.common.PageResponse;
 import com.blvalidator.validation.FieldEvaluation;
 import com.blvalidator.validation.ValidationResult;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -26,16 +28,19 @@ public class BlHistoryService {
     private final StoredFieldResultRepository fieldResults;
     private final BlDocumentRepository documents;
     private final UserRepository users;
+    private final Duration documentRetention;
 
     public BlHistoryService(ClientRepository clients, ProcessedBlRepository bls,
                             ValidationAttemptRepository attempts, StoredFieldResultRepository fieldResults,
-                            BlDocumentRepository documents, UserRepository users) {
+                            BlDocumentRepository documents, UserRepository users,
+                            @Value("${blvalidator.documents.retention:7d}") Duration documentRetention) {
         this.clients = clients;
         this.bls = bls;
         this.attempts = attempts;
         this.fieldResults = fieldResults;
         this.documents = documents;
         this.users = users;
+        this.documentRetention = documentRetention;
     }
 
     @Transactional
@@ -61,20 +66,22 @@ public class BlHistoryService {
             history.add(getAttemptDetails(clientId, attempt));
         }
         return new BlHistory(bl.getId(), bl.getBlNumber(), history,
-                documents.existsByBlIdAndBlClientId(blId, clientId), bl.getSource(), bl.getReceivedFrom());
+                documents.existsByBlIdAndBlClientId(blId, clientId), documentRetention.toDays(), bl.getSource(),
+                bl.getReceivedFrom());
     }
 
     static final int MAX_PAGE_SIZE = 100;
 
     @Transactional(readOnly = true)
-    public PageResponse<BlSummary> listSummaries(UUID clientId, int page, int size) {
-        if (clientId == null) {
-            throw new IllegalArgumentException("La empresa es obligatoria");
+    public PageResponse<BlSummary> listSummaries(UUID clientId, BlSummaryFilter filter, int page, int size) {
+        if (clientId == null || filter == null) {
+            throw new IllegalArgumentException("La empresa y los filtros son obligatorios");
         }
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new IllegalArgumentException("La página debe ser 0 o mayor y el tamaño, de 1 a " + MAX_PAGE_SIZE);
         }
-        Page<ValidationAttempt> latest = attempts.findLatestPerBl(clientId, PageRequest.of(page, size));
+        Page<ValidationAttempt> latest = attempts.findLatestPerBl(clientId, filter.status(), filter.source(),
+                filter.blNumberPattern(), filter.from(), filter.to(), PageRequest.of(page, size));
         List<BlSummary> summaries = latest.map(attempt -> new BlSummary(attempt.getBl().getId(),
                 attempt.getBl().getBlNumber(), attempt.getCreatedAt(), attempt.getStatus(),
                 attempt.getErrorReason(), attempt.getBl().getSource())).getContent();

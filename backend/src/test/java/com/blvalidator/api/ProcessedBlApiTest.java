@@ -85,6 +85,7 @@ class ProcessedBlApiTest {
                 .andExpect(jsonPath("$.attempts[0].createdByEmail").value(userEmail))
                 .andExpect(jsonPath("$.attempts[0].approvedManually").value(false))
                 .andExpect(jsonPath("$.documentAvailable").value(true))
+                .andExpect(jsonPath("$.documentRetentionDays").value(7))
                 .andExpect(jsonPath("$.source").value("UPLOAD"))
                 .andExpect(jsonPath("$.receivedFrom").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
@@ -143,6 +144,37 @@ class ProcessedBlApiTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.detail").value("La sesión no es válida o venció. Iniciá sesión nuevamente."));
+    }
+
+    @Test
+    void filtersTheHistoryWithQueryParameters() throws Exception {
+        when(reader.readBlNumber(any())).thenReturn(new ReadValue(ReadingStatus.FOUND, "TSTQ123"));
+        when(reader.readFields(any(), any())).thenReturn(List.of(
+                new FieldReading(field.getId(), new ReadValue(ReadingStatus.FOUND, "Empresa Ejemplo"))));
+        mvc.perform(multipart("/api/v1/processed-bls").file(pdf(PDF)).header(AUTHORIZATION, user))
+                .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/processed-bls").header(AUTHORIZATION, user)
+                        .param("status", "VALIDATED").param("source", "UPLOAD").param("blNumber", "tstq")
+                        .param("from", "2000-01-01T00:00:00Z").param("to", "2100-01-01T00:00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].blNumber").value("TSTQ123"));
+        mvc.perform(get("/api/v1/processed-bls").header(AUTHORIZATION, user).param("status", "REJECTED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(0));
+    }
+
+    @Test
+    void invalidFiltersAreABadRequest() throws Exception {
+        mvc.perform(get("/api/v1/processed-bls").header(AUTHORIZATION, user).param("status", "PERDIDO"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/processed-bls").header(AUTHORIZATION, user).param("from", "ayer"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/processed-bls").header(AUTHORIZATION, user)
+                        .param("from", "2026-12-02T00:00:00Z").param("to", "2026-12-01T00:00:00Z"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("La fecha desde debe ser anterior a la fecha hasta"));
     }
 
     @Test

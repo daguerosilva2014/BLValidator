@@ -2,6 +2,7 @@ package com.blvalidator.processing;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.UUID;
 
@@ -9,7 +10,10 @@ import com.blvalidator.auth.CurrentUser;
 import com.blvalidator.common.PageResponse;
 import com.blvalidator.history.BlHistory;
 import com.blvalidator.history.BlHistoryService;
+import com.blvalidator.history.BlSource;
 import com.blvalidator.history.BlSummary;
+import com.blvalidator.history.BlSummaryFilter;
+import com.blvalidator.validation.ValidationResult;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -46,8 +50,14 @@ public class ProcessedBlController {
 
     @GetMapping
     public PageResponse<BlSummary> list(@RequestParam(defaultValue = "0") int page,
-                                        @RequestParam(defaultValue = "20") int size) {
-        return history.listSummaries(currentUser.clientId(), page, size);
+                                        @RequestParam(defaultValue = "20") int size,
+                                        @RequestParam(required = false) ValidationResult.Status status,
+                                        @RequestParam(required = false) BlSource source,
+                                        @RequestParam(required = false) String blNumber,
+                                        @RequestParam(required = false) Instant from,
+                                        @RequestParam(required = false) Instant to) {
+        BlSummaryFilter filter = new BlSummaryFilter(status, source, blNumber, from, to);
+        return history.listSummaries(currentUser.clientId(), filter, page, size);
     }
 
     @GetMapping("/{blId}")

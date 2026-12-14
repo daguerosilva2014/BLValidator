@@ -10,11 +10,13 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { api, errorText } from '../api'
+import type { BlFilters } from '../api'
 import { sectionLabels } from '../types'
 import type {
   Attempt,
   BlHistory,
   PageResponse,
+  BlSource,
   BlSummary,
   ErrorReason,
   FieldResult,
@@ -52,8 +54,52 @@ const dateFormat = new Intl.DateTimeFormat('es-AR', {
   timeStyle: 'short',
 })
 
-// Debe coincidir con blvalidator.documents.retention en el backend.
-const DOCUMENT_RETENTION_DAYS = 7
+// En el historial, día y hora pueden ir en renglones distintos para que la tabla entre junto al detalle.
+const dayFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short' })
+const timeFormat = new Intl.DateTimeFormat('es-AR', { timeStyle: 'short' })
+
+const sourceLabels: Record<BlSource, string> = {
+  UPLOAD: 'Subido a mano',
+  EMAIL: 'Por correo',
+}
+
+// Lo que se edita en el formulario: las fechas como AAAA-MM-DD, tal como las da <input type="date">.
+type FilterForm = {
+  status: ValidationStatus | ''
+  source: BlSource | ''
+  blNumber: string
+  fromDate: string
+  toDate: string
+}
+
+const emptyFilterForm: FilterForm = {
+  status: '',
+  source: '',
+  blNumber: '',
+  fromDate: '',
+  toDate: '',
+}
+
+// Medianoche local del día indicado (más los días pedidos), como instante ISO.
+function localMidnight(date: string, plusDays = 0) {
+  const [year, month, day] = date.split('-').map(Number)
+  return new Date(year, month - 1, day + plusDays).toISOString()
+}
+
+// "Hasta" incluye todo ese día: se manda la medianoche del día siguiente, que el backend excluye.
+function toApiFilters(form: FilterForm): BlFilters {
+  return {
+    status: form.status || null,
+    source: form.source || null,
+    blNumber: form.blNumber,
+    from: form.fromDate ? localMidnight(form.fromDate) : null,
+    to: form.toDate ? localMidnight(form.toDate, 1) : null,
+  }
+}
+
+function hasFilters(form: FilterForm) {
+  return Object.values(form).some((value) => value.trim() !== '')
+}
 
 function StatusBadge({ status }: { status: ValidationStatus }) {
   return (
@@ -102,12 +148,15 @@ export function ProcessedBlsPage() {
   const [approving, setApproving] = useState(false)
   const [confirmingApproval, setConfirmingApproval] = useState(false)
   const [openingDocument, setOpeningDocument] = useState(false)
+  const [filterForm, setFilterForm] = useState<FilterForm>(emptyFilterForm)
+  // Los filtros aplicados: los que se usan al paginar o recargar, aunque el formulario tenga cambios sin aplicar.
+  const [appliedFilters, setAppliedFilters] = useState<FilterForm>(emptyFilterForm)
   const fileInput = useRef<HTMLInputElement>(null)
 
   // La página 0 tiene los BL más recientes: se vuelve a ella después de subir, reprocesar o aprobar.
-  async function loadSummaries(page = 0) {
+  async function loadSummaries(page = 0, filters = appliedFilters) {
     try {
-      setSummaryPage(await api.listProcessedBls(page))
+      setSummaryPage(await api.listProcessedBls(page, toApiFilters(filters)))
     } catch (exception) {
       setError(errorText(exception))
     } finally {
@@ -139,6 +188,24 @@ export function ProcessedBlsPage() {
     } finally {
       setUploading(false)
     }
+  }
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setAppliedFilters(filterForm)
+    void loadSummaries(0, filterForm)
+  }
+
+  function clearFilters() {
+    setError('')
+    setFilterForm(emptyFilterForm)
+    setAppliedFilters(emptyFilterForm)
+    void loadSummaries(0, emptyFilterForm)
+  }
+
+  function updateFilter<K extends keyof FilterForm>(key: K, value: FilterForm[K]) {
+    setFilterForm((current) => ({ ...current, [key]: value }))
   }
 
   async function openDetail(blId: string) {
@@ -275,6 +342,91 @@ export function ProcessedBlsPage() {
             </div>
             <span className="count-badge">{summaryPage?.totalItems ?? 0}</span>
           </div>
+          <form
+            className="history-filters"
+            aria-label="Filtros del historial"
+            onSubmit={applyFilters}
+          >
+            <div className="history-filter history-filter-number">
+              <label htmlFor="filter-number">Número de BL</label>
+              <input
+                id="filter-number"
+                type="search"
+                maxLength={255}
+                placeholder="Contiene…"
+                value={filterForm.blNumber}
+                onChange={(event) => updateFilter('blNumber', event.target.value)}
+              />
+            </div>
+            <div className="history-filter">
+              <label htmlFor="filter-status">Estado</label>
+              <select
+                id="filter-status"
+                value={filterForm.status}
+                onChange={(event) =>
+                  updateFilter('status', event.target.value as FilterForm['status'])
+                }
+              >
+                <option value="">Todos</option>
+                {(Object.keys(statusLabels) as ValidationStatus[]).map((key) => (
+                  <option key={key} value={key}>
+                    {statusLabels[key]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="history-filter">
+              <label htmlFor="filter-source">Origen</label>
+              <select
+                id="filter-source"
+                value={filterForm.source}
+                onChange={(event) =>
+                  updateFilter('source', event.target.value as FilterForm['source'])
+                }
+              >
+                <option value="">Todos</option>
+                {(Object.keys(sourceLabels) as BlSource[]).map((key) => (
+                  <option key={key} value={key}>
+                    {sourceLabels[key]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="history-filter">
+              <label htmlFor="filter-from">Desde</label>
+              <input
+                id="filter-from"
+                type="date"
+                value={filterForm.fromDate}
+                max={filterForm.toDate || undefined}
+                onChange={(event) => updateFilter('fromDate', event.target.value)}
+              />
+            </div>
+            <div className="history-filter">
+              <label htmlFor="filter-to">Hasta</label>
+              <input
+                id="filter-to"
+                type="date"
+                value={filterForm.toDate}
+                min={filterForm.fromDate || undefined}
+                onChange={(event) => updateFilter('toDate', event.target.value)}
+              />
+            </div>
+            <div className="history-filter-actions">
+              <button type="submit" className="button button-primary button-small">
+                Filtrar
+              </button>
+              {(hasFilters(filterForm) || hasFilters(appliedFilters)) && (
+                <button
+                  type="button"
+                  className="button button-secondary button-small"
+                  onClick={clearFilters}
+                >
+                  Limpiar
+                </button>
+              )}
+            </div>
+          </form>
           <div className="table-wrap">
             <table>
               <thead>
@@ -291,7 +443,9 @@ export function ProcessedBlsPage() {
                 {!loading && summaries.length === 0 && (
                   <tr>
                     <td colSpan={4} className="muted">
-                      Todavía no se procesó ningún BL.
+                      {hasFilters(appliedFilters)
+                        ? 'Ningún BL coincide con los filtros.'
+                        : 'Todavía no se procesó ningún BL.'}
                     </td>
                   </tr>
                 )}
@@ -318,7 +472,10 @@ export function ProcessedBlsPage() {
                     <td>
                       <StatusBadge status={summary.status} />
                     </td>
-                    <td>{dateFormat.format(new Date(summary.processedAt))}</td>
+                    <td className="history-date">
+                      <span>{dayFormat.format(new Date(summary.processedAt))}</span>{' '}
+                      <span>{timeFormat.format(new Date(summary.processedAt))}</span>
+                    </td>
                     <td>
                       <button
                         className="table-link"
@@ -418,7 +575,7 @@ export function ProcessedBlsPage() {
                 </div>
                 {!selected.documentAvailable && (
                   <p className="muted detail-note">
-                    El PDF ya no está disponible: se borra {DOCUMENT_RETENTION_DAYS}{' '}
+                    El PDF ya no está disponible: se borra {selected.documentRetentionDays}{' '}
                     días después de subirlo. Para reprocesarlo, subilo de nuevo.
                   </p>
                 )}

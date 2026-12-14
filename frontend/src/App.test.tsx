@@ -37,6 +37,8 @@ type FakeBackend = {
   senderNotices: Record<string, SenderNotice[]>
   noticeError?: string
   auditEvents: AuditEvent[]
+  // Parámetros del último GET /processed-bls, para verificar qué filtros se enviaron.
+  lastHistoryQuery?: URLSearchParams
   down: boolean
 }
 
@@ -217,7 +219,20 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
   if (method === 'GET' && path === '/processed-bls') {
     const page = Number(url.searchParams.get('page') ?? 0)
     const size = Number(url.searchParams.get('size') ?? 20)
-    const summaries = backend.bls.map((bl) => {
+    backend.lastHistoryQuery = url.searchParams
+    // Las fechas no se filtran acá: se verifica qué instantes envía la interfaz.
+    const status = url.searchParams.get('status')
+    const source = url.searchParams.get('source')
+    const number = url.searchParams.get('blNumber')?.toLowerCase()
+    const matching = backend.bls.filter((bl) => {
+      const latest = bl.attempts.at(-1)!
+      return (
+        (!status || latest.status === status) &&
+        (!source || bl.source === source) &&
+        (!number || (bl.blNumber ?? '').toLowerCase().includes(number))
+      )
+    })
+    const summaries = matching.map((bl) => {
       const latest = bl.attempts.at(-1)!
       return {
         blId: bl.blId,
@@ -523,6 +538,7 @@ describe('BL procesados', () => {
         },
       ],
       documentAvailable: true,
+      documentRetentionDays: 7,
       source: 'UPLOAD',
       receivedFrom: null,
     }
@@ -559,6 +575,7 @@ describe('BL procesados', () => {
           },
         ],
         documentAvailable: true,
+        documentRetentionDays: 7,
         source: 'UPLOAD',
         receivedFrom: null,
       },
@@ -597,6 +614,7 @@ describe('BL procesados', () => {
         attempt({ id: 'a3', status: 'ERROR', errorReason: 'CARRIER_NOT_FOUND' }),
       ],
       documentAvailable: true,
+      documentRetentionDays: 7,
       source: 'UPLOAD',
       receivedFrom: null,
     })
@@ -622,6 +640,7 @@ describe('BL procesados', () => {
         attempt({ id: 'a4', status: 'ERROR', errorReason: 'DOCUMENT_UNREADABLE' }),
       ],
       documentAvailable: true,
+      documentRetentionDays: 7,
       source: 'UPLOAD',
       receivedFrom: null,
     })
@@ -654,6 +673,7 @@ describe('BL procesados', () => {
       blNumber: 'ATL123',
       attempts: [attempt({ id: 'a5' })],
       documentAvailable: true,
+      documentRetentionDays: 7,
       source: 'UPLOAD',
       receivedFrom: null,
     })
@@ -672,6 +692,7 @@ describe('BL procesados', () => {
         attempt({ id: 'a6', status: 'ERROR', errorReason: 'READING_SERVICE_FAILED' }),
       ],
       documentAvailable: false,
+      documentRetentionDays: 5,
       source: 'UPLOAD',
       receivedFrom: null,
     })
@@ -682,7 +703,8 @@ describe('BL procesados', () => {
     expect(
       (within(detail).getByRole('button', { name: /Reprocesar/ }) as HTMLButtonElement).disabled,
     ).toBe(true)
-    expect(within(detail).getByText(/El PDF ya no está disponible/)).toBeTruthy()
+    // El plazo viene de la API, no de una constante del frontend.
+    expect(within(detail).getByText(/se borra 5 días después de subirlo/)).toBeTruthy()
   })
 
   it('pagina el historial con Anterior y Siguiente', async () => {
@@ -691,6 +713,7 @@ describe('BL procesados', () => {
       blNumber: `PAG${String(i).padStart(3, '0')}`,
       attempts: [attempt({ id: `ap${i}` })],
       documentAvailable: true,
+      documentRetentionDays: 7,
       source: 'UPLOAD',
       receivedFrom: null,
     }))
@@ -710,6 +733,95 @@ describe('BL procesados', () => {
     expect(
       (within(list).getByRole('button', { name: 'Siguiente' }) as HTMLButtonElement).disabled,
     ).toBe(true)
+  })
+})
+
+describe('filtros del historial', () => {
+  function bl(blId: string, blNumber: string, overrides: Partial<BlHistory> = {}): BlHistory {
+    return {
+      blId,
+      blNumber,
+      attempts: [attempt({ id: `a-${blId}` })],
+      documentAvailable: true,
+      documentRetentionDays: 7,
+      source: 'UPLOAD',
+      receivedFrom: null,
+      ...overrides,
+    }
+  }
+
+  async function openHistory() {
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'BL procesados' }))
+    return screen.findByRole('region', { name: 'Lista de BL procesados' })
+  }
+
+  it('filtra por estado, origen y número, y al limpiar vuelve a mostrar todo', async () => {
+    backend.bls = [
+      bl('b1', 'ATL111'),
+      bl('b2', 'ATL222', {
+        attempts: [attempt({ id: 'a-b2', status: 'REJECTED' })],
+        source: 'EMAIL',
+        receivedFrom: 'agencia@ejemplo.com',
+      }),
+      bl('b3', 'MSC333', { attempts: [attempt({ id: 'a-b3', status: 'REJECTED' })] }),
+    ]
+    const list = await openHistory()
+    expect(await within(list).findByText('MSC333')).toBeTruthy()
+
+    fireEvent.change(within(list).getByLabelText('Estado'), { target: { value: 'REJECTED' } })
+    fireEvent.change(within(list).getByLabelText('Origen'), { target: { value: 'EMAIL' } })
+    fireEvent.change(within(list).getByLabelText('Número de BL'), { target: { value: ' atl ' } })
+    fireEvent.click(within(list).getByRole('button', { name: 'Filtrar' }))
+
+    await waitFor(() => expect(within(list).queryByText('MSC333')).toBeNull())
+    expect(within(list).getByText('ATL222')).toBeTruthy()
+    expect(within(list).queryByText('ATL111')).toBeNull()
+    expect(backend.lastHistoryQuery?.get('status')).toBe('REJECTED')
+    expect(backend.lastHistoryQuery?.get('source')).toBe('EMAIL')
+    expect(backend.lastHistoryQuery?.get('blNumber')).toBe('atl')
+
+    fireEvent.change(within(list).getByLabelText('Número de BL'), { target: { value: 'zzz' } })
+    fireEvent.click(within(list).getByRole('button', { name: 'Filtrar' }))
+    expect(await within(list).findByText('Ningún BL coincide con los filtros.')).toBeTruthy()
+
+    fireEvent.click(within(list).getByRole('button', { name: 'Limpiar' }))
+    expect(await within(list).findByText('MSC333')).toBeTruthy()
+    expect(within(list).getByText('ATL111')).toBeTruthy()
+    expect((within(list).getByLabelText('Estado') as HTMLSelectElement).value).toBe('')
+    expect(backend.lastHistoryQuery?.has('status')).toBe(false)
+  })
+
+  it('envía las fechas como medianoche local, con el día de "Hasta" incluido', async () => {
+    backend.bls = [bl('b1', 'ATL111')]
+    const list = await openHistory()
+    await within(list).findByText('ATL111')
+
+    fireEvent.change(within(list).getByLabelText('Desde'), { target: { value: '2026-12-01' } })
+    fireEvent.change(within(list).getByLabelText('Hasta'), { target: { value: '2026-12-14' } })
+    fireEvent.click(within(list).getByRole('button', { name: 'Filtrar' }))
+
+    await waitFor(() => expect(backend.lastHistoryQuery?.has('from')).toBe(true))
+    expect(backend.lastHistoryQuery?.get('from')).toBe(new Date(2026, 11, 1).toISOString())
+    expect(backend.lastHistoryQuery?.get('to')).toBe(new Date(2026, 11, 15).toISOString())
+  })
+
+  it('conserva los filtros aplicados al cambiar de página', async () => {
+    backend.bls = Array.from({ length: 25 }, (_, i) => bl(`b${i}`, `ATL${String(i).padStart(3, '0')}`))
+    const list = await openHistory()
+    await within(list).findByText('ATL000')
+
+    fireEvent.change(within(list).getByLabelText('Número de BL'), { target: { value: 'ATL' } })
+    fireEvent.click(within(list).getByRole('button', { name: 'Filtrar' }))
+    await waitFor(() => expect(backend.lastHistoryQuery?.get('blNumber')).toBe('ATL'))
+    // Un cambio sin aplicar no debe viajar al paginar.
+    fireEvent.change(within(list).getByLabelText('Estado'), { target: { value: 'ERROR' } })
+    fireEvent.click(within(list).getByRole('button', { name: 'Siguiente' }))
+
+    expect(await within(list).findByText('ATL020')).toBeTruthy()
+    expect(backend.lastHistoryQuery?.get('page')).toBe('1')
+    expect(backend.lastHistoryQuery?.get('blNumber')).toBe('ATL')
+    expect(backend.lastHistoryQuery?.has('status')).toBe(false)
   })
 })
 
@@ -824,6 +936,7 @@ describe('casillas de correo', () => {
           attempt({ status: 'ERROR', errorReason: 'CARRIER_NOT_FOUND', createdByEmail: null }),
         ],
         documentAvailable: true,
+        documentRetentionDays: 7,
         source: 'EMAIL',
         receivedFrom: 'agencia@ejemplo.com',
       },
@@ -893,6 +1006,7 @@ describe('avisos al remitente', () => {
         }),
       ],
       documentAvailable: true,
+      documentRetentionDays: 7,
       source: 'EMAIL',
       receivedFrom: 'agencia@ejemplo.com',
     }

@@ -64,8 +64,10 @@ export type BlHistory = {
   blId: string
   blNumber: string | null
   attempts: Attempt[]
-  // false cuando el PDF ya se borró (se guarda 7 días).
+  // false cuando el PDF ya se borró por retención o nunca se guardó.
   documentAvailable: boolean
+  // Cuántos días se guarda el PDF, según la configuración del backend.
+  documentRetentionDays: number
   source: BlSource
   // Remitente del correo, si llegó por una casilla.
   receivedFrom: string | null

@@ -5,6 +5,7 @@ import type {
   AuditEvent,
   AuthSession,
   BlHistory,
+  BlSource,
   BlSummary,
   Carrier,
   ConnectionTestResult,
@@ -17,6 +18,7 @@ import type {
   SenderNoticePreview,
   Template,
   UserSummary,
+  ValidationStatus,
 } from './types'
 
 const BASE_URL = '/api/v1'
@@ -36,6 +38,14 @@ export type FieldInput = {
   section: Section
   name: string
   expectedValue: string
+}
+// from es inclusivo y to exclusivo, como instantes ISO: el día lo define la zona del navegador, no el backend.
+export type BlFilters = {
+  status: ValidationStatus | null
+  source: BlSource | null
+  blNumber: string
+  from: string | null
+  to: string | null
 }
 export type CarrierInput = { name: string; prefix: string; templateId: string }
 // Al editar, password se omite para conservar la guardada.
@@ -174,8 +184,15 @@ export const api = {
       `/audit-events?page=${page}&size=${AUDIT_PAGE_SIZE}${area ? `&area=${area}` : ''}`,
     ),
 
-  listProcessedBls: (page: number) =>
-    request<PageResponse<BlSummary>>(`/processed-bls?page=${page}&size=${HISTORY_PAGE_SIZE}`),
+  listProcessedBls: (page: number, filters: BlFilters) => {
+    const params = new URLSearchParams({ page: String(page), size: String(HISTORY_PAGE_SIZE) })
+    if (filters.status) params.set('status', filters.status)
+    if (filters.source) params.set('source', filters.source)
+    if (filters.blNumber.trim()) params.set('blNumber', filters.blNumber.trim())
+    if (filters.from) params.set('from', filters.from)
+    if (filters.to) params.set('to', filters.to)
+    return request<PageResponse<BlSummary>>(`/processed-bls?${params}`)
+  },
   getProcessedBl: (id: string) => request<BlHistory>(`/processed-bls/${id}`),
   uploadBl: (file: File) => {
     const form = new FormData()
