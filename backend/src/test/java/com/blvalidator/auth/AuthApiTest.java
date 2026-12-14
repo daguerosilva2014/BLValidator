@@ -29,15 +29,22 @@ class AuthApiTest {
     @Autowired private RecordingPasswordResetNotifier notifier;
 
     @Test
-    void registersACompanyAndUsesTheReturnedToken() throws Exception {
+    void registersACompanyAndActivatesItWithTheLinkSentByEmail() throws Exception {
         String email = TestAccounts.randomEmail();
-        JsonNode session = json(postJson("/api/v1/auth/register",
-                "{\"companyName\":\"Importadora Demo\",\"email\":\"" + email.toUpperCase() + "\","
-                        + "\"password\":\"contraseña-segura\"}")
-                .andExpect(status().isCreated())
+
+        register("Importadora Demo", email.toUpperCase()).andExpect(status().isNoContent());
+
+        // Hasta elegir la contraseña con el enlace, la cuenta no se puede usar.
+        login(email, "contraseña-segura").andExpect(status().isUnauthorized());
+        RecordingPasswordResetNotifier.SentLink link = notifier.sentTo(email).getLast();
+        assertThat(link.purpose()).isEqualTo(PasswordTokenPurpose.REGISTRATION);
+
+        resetPassword(link.token(), "contraseña-segura").andExpect(status().isNoContent());
+
+        JsonNode session = json(login(email, "contraseña-segura")
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.account.role").value("ADMIN"))
                 .andExpect(jsonPath("$.account.email").value(email)));
-
         mvc.perform(get("/api/v1/auth/me").header(AUTHORIZATION, "Bearer " + session.path("token").asText()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clientName").value("Importadora Demo"))
@@ -45,16 +52,48 @@ class AuthApiTest {
     }
 
     @Test
-    void rejectsDuplicatedEmailsAndWeakPasswords() throws Exception {
+    void anExistingEmailGetsTheSameAnswerAndOnlyANotice() throws Exception {
         TestAccounts.Account existing = accounts.newCompany(Role.ADMIN);
+        String email = existing.user().getEmail();
 
-        postJson("/api/v1/auth/register", "{\"companyName\":\"Otra\",\"email\":\"" + existing.user().getEmail()
-                + "\",\"password\":\"contraseña-segura\"}")
-                .andExpect(status().isConflict());
-        postJson("/api/v1/auth/register", "{\"companyName\":\"Otra\",\"email\":\"" + TestAccounts.randomEmail()
-                + "\",\"password\":\"corta\"}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("La contraseña debe tener al menos 8 caracteres"));
+        register("Otra", email).andExpect(status().isNoContent());
+
+        assertThat(notifier.sentTo(email)).isEmpty();
+        assertThat(notifier.noticedExistingAccount(email)).isTrue();
+        // La cuenta existente sigue igual.
+        login(email, TestAccounts.PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    void anAbandonedRegistrationCanBeCompletedWithPasswordRecovery() throws Exception {
+        String email = TestAccounts.randomEmail();
+        register("Empresa", email).andExpect(status().isNoContent());
+
+        // No usó el enlace y vuelve a registrarse: recibe el aviso de cuenta existente, no otra empresa.
+        register("Empresa", email).andExpect(status().isNoContent());
+        assertThat(notifier.noticedExistingAccount(email)).isTrue();
+
+        // El aviso le indica recuperar la contraseña, y eso le permite elegirla por primera vez.
+        postJson("/api/v1/auth/password-recovery", "{\"email\":\"" + email + "\"}")
+                .andExpect(status().isNoContent());
+        RecordingPasswordResetNotifier.SentLink link = notifier.sentTo(email).getLast();
+        assertThat(link.purpose()).isEqualTo(PasswordTokenPurpose.RESET);
+        resetPassword(link.token(), "contraseña-segura").andExpect(status().isNoContent());
+        login(email, "contraseña-segura").andExpect(status().isOk());
+    }
+
+    @Test
+    void invalidDataIsRejectedTheSameWayWhetherTheEmailExistsOrNot() throws Exception {
+        String existing = accounts.newCompany(Role.ADMIN).user().getEmail();
+
+        // Si un nombre inválido diera 400 solo para emails nuevos, revelaría cuáles existen.
+        for (String email : new String[] {existing, TestAccounts.randomEmail()}) {
+            register(" ", email)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("El nombre de la empresa debe tener entre 1 y 255 caracteres"));
+        }
+        register("Empresa", "no-es-un-email").andExpect(status().isBadRequest());
+        assertThat(notifier.noticedExistingAccount(existing)).isFalse();
     }
 
     @Test
@@ -154,6 +193,11 @@ class AuthApiTest {
 
     private ResultActions login(String email, String password, String ip) throws Exception {
         return postJson("/api/v1/auth/login", "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}", ip);
+    }
+
+    private ResultActions register(String companyName, String email) throws Exception {
+        return postJson("/api/v1/auth/register",
+                "{\"companyName\":\"" + companyName + "\",\"email\":\"" + email + "\"}");
     }
 
     private ResultActions resetPassword(String token, String password) throws Exception {

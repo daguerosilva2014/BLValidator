@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/daguerosilva2014/BLValidator/actions/workflows/ci.yml/badge.svg)](https://github.com/daguerosilva2014/BLValidator/actions/workflows/ci.yml)
 
-Proyecto en desarrollo para validar Master Bills of Lading. Cada empresa se registra con su primer administrador e invita a su equipo; los datos de una empresa nunca son visibles para otra. Desde la interfaz web se configuran plantillas (campos esperados del Consignee y de Description of goods) y navieras (prefijo del número de BL), y se sube un BL en PDF: un modelo con visión (Gemini) lee el número y los campos, el backend los compara con la plantilla de la naviera y guarda el resultado y su historial en PostgreSQL.
+Proyecto en desarrollo para validar Master Bills of Lading. Cada empresa se registra con su primer administrador, que confirma su email con un enlace por correo, e invita a su equipo; los datos de una empresa nunca son visibles para otra. Desde la interfaz web se configuran plantillas (campos esperados del Consignee y de Description of goods) y navieras (prefijo del número de BL), y se sube un BL en PDF: un modelo con visión (Gemini) lee el número y los campos, el backend los compara con la plantilla de la naviera y guarda el resultado y su historial en PostgreSQL.
 
-**Limitaciones actuales:** los enlaces de invitación y recuperación se envían por correo con el SMTP del sistema, una persona puede avisarle al remitente de un BL con errores desde el detalle del BL y un ADMIN ve el registro de auditoría de su empresa (de retención indefinida, por ahora), los resultados de cada BL se conservan sin plazo y solo los PDF se borran a los 7 días (decisión en el ADR 0012) y la lectura con Gemini todavía no se verificó con documentos reales.
+**Limitaciones actuales:** los enlaces de alta, invitación y recuperación se envían por correo con el SMTP del sistema, una persona puede avisarle al remitente de un BL con errores desde el detalle del BL y un ADMIN ve el registro de auditoría de su empresa (de retención indefinida, por ahora), los resultados de cada BL se conservan sin plazo y solo los PDF se borran a los 7 días (decisión en el ADR 0012) y la lectura con Gemini todavía no se verificó con documentos reales.
 
 ## Ejecutar en desarrollo
 
@@ -53,7 +53,7 @@ npm run dev
 
 Abrí la dirección que muestra Vite. En desarrollo, Vite reenvía `/api` al backend en `localhost:8080`, por lo que no hace falta configurar CORS.
 
-**Prueba completa sugerida:** crear una empresa desde **Crear una empresa**, crear una plantilla con al menos un campo con valor esperado, crear una naviera cuyo prefijo coincida con el número del BL de prueba, ir a **BL procesados**, subir el PDF y revisar el detalle por campo. Sin `GEMINI_API_KEY`, el BL queda en `ERROR` con la causa "Falló el servicio de lectura", lo que permite probar el flujo sin consumir la API.
+**Prueba completa sugerida:** crear una empresa desde **Crear una empresa** y activarla con el enlace (en `dev`, aparece en el log del backend: "Alta de empresa para…"), crear una plantilla con al menos un campo con valor esperado, crear una naviera cuyo prefijo coincida con el número del BL de prueba, ir a **BL procesados**, subir el PDF y revisar el detalle por campo. Sin `GEMINI_API_KEY`, el BL queda en `ERROR` con la causa "Falló el servicio de lectura", lo que permite probar el flujo sin consumir la API.
 
 **Revisión de un BL en `ERROR`:** desde el detalle se puede **Ver PDF**, **Reprocesar** (vuelve a leer el PDF guardado; por ejemplo, después de crear la naviera que faltaba o de configurar `GEMINI_API_KEY`) y, solo si el documento fue ilegible, **Aprobar manualmente** tras una confirmación. Cada acción agrega un intento al historial con su autor; los intentos anteriores no se modifican. No se pueden hacer dos reprocesos del mismo BL a la vez (el segundo recibe 409). El PDF se guarda en PostgreSQL y una tarea diaria (3:00) lo borra a los 7 días, configurable con `blvalidator.documents.retention`; después de eso el BL y sus resultados siguen visibles, pero ya no se puede ver ni reprocesar el documento.
 
@@ -106,7 +106,8 @@ Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authoriza
 
 | Método y ruta | Uso |
 |---|---|
-| `POST /auth/register`, `POST /auth/login` | Públicas: crear empresa con su ADMIN / iniciar sesión; devuelven `{ token, account }` |
+| `POST /auth/register` | Pública: `{ companyName, email }`. Responde siempre 204. Si el email es nuevo, crea la empresa con su ADMIN y le envía un enlace (24 h) para elegir la contraseña; si ya tiene cuenta, le envía un aviso. En `dev` y `demo` el enlace aparece en el log |
+| `POST /auth/login` | Pública: iniciar sesión; devuelve `{ token, account }` |
 | `POST /auth/password-recovery`, `POST /auth/password-reset` | Públicas: pedir enlace (siempre 204) / elegir contraseña con el enlace (también acepta invitaciones) |
 | `GET /auth/me`, `POST /auth/logout-all` | Cuenta actual / invalidar todas las sesiones propias |
 | `GET/POST /users`, `PUT /users/{id}/status` | Solo ADMIN: listar, invitar y habilitar o deshabilitar usuarios |

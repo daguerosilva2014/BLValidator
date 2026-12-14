@@ -10,6 +10,7 @@ import com.blvalidator.common.AuditTrail;
 import com.blvalidator.client.Client;
 import com.blvalidator.client.ClientRepository;
 import com.blvalidator.common.NotFoundException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,13 +25,14 @@ public class AuthService {
     private final AttemptLimiter limiter;
     private final Clock clock;
     private final AuditTrail audit;
+    private final ApplicationEventPublisher events;
     // Se compara contra este hash cuando el email no existe, para que la respuesta tarde lo mismo
     // y no permita averiguar qué emails tienen cuenta.
     private final String dummyPasswordHash;
 
     public AuthService(ClientRepository clients, UserRepository users, PasswordEncoder passwordEncoder,
                        JwtService jwt, PasswordTokenService passwordTokens, AttemptLimiter limiter, Clock clock,
-                       AuditTrail audit) {
+                       AuditTrail audit, ApplicationEventPublisher events) {
         this.clients = clients;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
@@ -39,26 +41,33 @@ public class AuthService {
         this.limiter = limiter;
         this.clock = clock;
         this.audit = audit;
+        this.events = events;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    /** Crea la empresa y su primer ADMIN, y deja la sesión iniciada. */
+    /**
+     * Crea la empresa y su primer ADMIN sin contraseña, y le envía un enlace para elegirla: así se verifica que el
+     * email es suyo. Si el email ya tiene cuenta, no crea nada y le avisa por correo a su dueño. La respuesta es la
+     * misma en los dos casos, para no revelar qué emails están registrados.
+     */
     @Transactional
-    public AuthSession register(String companyName, String email, String password, String clientIp) {
+    public void register(String companyName, String email, String clientIp) {
         limiter.consume(LimitedAction.REGISTRATION, clientIp);
-
+        // Todo se valida antes de mirar si el email existe: un 400 solo para emails nuevos también los revelaría.
         String normalizedEmail = User.normalizeEmail(email);
-        PasswordPolicy.validate(password);
+        Client client = new Client(UUID.randomUUID(), companyName);
+
         if (users.existsByEmail(normalizedEmail)) {
-            throw new IllegalStateException("Ya existe una cuenta con ese email");
+            events.publishEvent(new RegistrationWithExistingEmail(normalizedEmail));
+            return;
         }
-        Client client = clients.save(new Client(UUID.randomUUID(), companyName));
-        User admin = users.save(new User(UUID.randomUUID(), client, normalizedEmail, Role.ADMIN,
-                passwordEncoder.encode(password), clock.instant()));
+        clients.save(client);
+        User admin = users.save(new User(UUID.randomUUID(), client, normalizedEmail, Role.ADMIN, null,
+                clock.instant()));
         // Sin sesión todavía: el actor es el ADMIN recién creado.
         audit.recordAs(admin.getId(), client.getId(), AuditAction.COMPANY_REGISTERED, client.getId(),
                 "Empresa \"" + client.getName() + "\" registrada con el ADMIN " + admin.getEmail());
-        return new AuthSession(jwt.issue(admin), AccountInfo.from(admin));
+        passwordTokens.issueAndSend(admin, PasswordTokenPurpose.REGISTRATION);
     }
 
     @Transactional(readOnly = true)

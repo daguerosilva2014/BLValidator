@@ -127,12 +127,9 @@ function sendJson<T>(method: string, path: string, body: unknown): Promise<T> {
 }
 
 export const api = {
-  register: (companyName: string, email: string, password: string) =>
-    sendJson<AuthSession>('POST', '/auth/register', {
-      companyName,
-      email,
-      password,
-    }),
+  // 204 exista o no el email: el enlace para elegir la contraseña llega por correo.
+  register: (companyName: string, email: string) =>
+    sendJson<void>('POST', '/auth/register', { companyName, email }),
   login: (email: string, password: string) =>
     sendJson<AuthSession>('POST', '/auth/login', { email, password }),
   me: () => request<Account>('/auth/me'),

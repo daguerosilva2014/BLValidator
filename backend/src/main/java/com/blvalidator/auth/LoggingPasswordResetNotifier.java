@@ -16,7 +16,16 @@ public class LoggingPasswordResetNotifier implements PasswordResetNotifier {
 
     @Override
     public void sendPasswordLink(String email, PasswordTokenPurpose purpose, String link) {
-        String action = purpose == PasswordTokenPurpose.INVITATION ? "Invitación" : "Recuperación de contraseña";
+        String action = switch (purpose) {
+            case INVITATION -> "Invitación";
+            case REGISTRATION -> "Alta de empresa";
+            case RESET -> "Recuperación de contraseña";
+        };
         log.info("[SOLO DESARROLLO/DEMO] {} para {}: {}", action, email, link);
+    }
+
+    @Override
+    public void sendExistingAccountNotice(String email) {
+        log.info("[SOLO DESARROLLO/DEMO] Intento de registro con un email que ya tiene cuenta: {}", email);
     }
 }

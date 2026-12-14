@@ -7,4 +7,7 @@ package com.blvalidator.auth;
  */
 public interface PasswordResetNotifier {
     void sendPasswordLink(String email, PasswordTokenPurpose purpose, String link);
+
+    /** Avisa que alguien intentó registrar una empresa con este email, que ya tiene cuenta. No incluye enlaces. */
+    void sendExistingAccountNotice(String email);
 }

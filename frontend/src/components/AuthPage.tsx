@@ -37,8 +37,12 @@ export function AuthPage({ onAuthenticated, notice: initialNotice }: Props) {
       if (mode === 'login') {
         onAuthenticated(await api.login(email.trim(), password))
       } else if (mode === 'register') {
-        onAuthenticated(
-          await api.register(companyName.trim(), email.trim(), password),
+        await api.register(companyName.trim(), email.trim())
+        // Mismo mensaje exista o no el email: el correo dice cómo seguir en cada caso.
+        setMode('login')
+        setCompanyName('')
+        setNotice(
+          `Te enviamos un correo a ${email.trim()} para confirmar el alta y elegir tu contraseña. El enlace vence en 24 horas.`,
         )
       } else {
         await api.requestPasswordReset(email.trim())
@@ -58,7 +62,7 @@ export function AuthPage({ onAuthenticated, notice: initialNotice }: Props) {
     login: ['Iniciar sesión', 'Ingresá con tu email y contraseña.', 'Ingresar'],
     register: [
       'Crear empresa',
-      'Registrá tu empresa; vas a ser su administrador.',
+      'Registrá tu empresa; vas a ser su administrador. Te enviamos un correo para confirmar tu email y elegir la contraseña.',
       'Crear empresa',
     ],
     recovery: [
@@ -103,23 +107,17 @@ export function AuthPage({ onAuthenticated, notice: initialNotice }: Props) {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
-          {mode !== 'recovery' && (
+          {mode === 'login' && (
             <>
               <label htmlFor="auth-password">Contraseña</label>
               <input
                 id="auth-password"
                 type="password"
                 required
-                minLength={mode === 'register' ? 8 : undefined}
-                autoComplete={
-                  mode === 'register' ? 'new-password' : 'current-password'
-                }
+                autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
-              {mode === 'register' && (
-                <small className="muted">Al menos 8 caracteres.</small>
-              )}
             </>
           )}
           <button

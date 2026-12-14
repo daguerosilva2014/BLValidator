@@ -13,6 +13,7 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 /** Envía de verdad por SMTP a GreenMail. La exigencia de STARTTLS se configura en application.yml. */
 class SmtpPasswordResetNotifierTest {
     private static final String FROM = "BL Validator <no-reply@ejemplo.com>";
+    private static final String FRONTEND_URL = "https://blvalidator.ejemplo.com";
     private static final String LINK = "https://blvalidator.ejemplo.com/?token=abc123";
 
     @RegisterExtension
@@ -39,14 +40,32 @@ class SmtpPasswordResetNotifierTest {
     }
 
     @Test
+    void sendsTheRegistrationLinkWithItsValidity() throws Exception {
+        notifier().sendPasswordLink("persona@ejemplo.com", PasswordTokenPurpose.REGISTRATION, LINK);
+
+        MimeMessage message = greenMail.getReceivedMessages()[0];
+        assertThat(message.getSubject()).isEqualTo("Confirmá el alta de tu empresa en BL Validator");
+        assertThat((String) message.getContent()).contains(LINK).contains("vence en 24 horas");
+    }
+
+    @Test
+    void sendsTheExistingAccountNoticeWithoutAnyToken() throws Exception {
+        notifier().sendExistingAccountNotice("persona@ejemplo.com");
+
+        MimeMessage message = greenMail.getReceivedMessages()[0];
+        assertThat(message.getSubject()).isEqualTo("Ya tenés una cuenta en BL Validator");
+        assertThat((String) message.getContent()).contains(FRONTEND_URL).doesNotContain("token=");
+    }
+
+    @Test
     void doesNotStartWithoutServerOrValidSender() {
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
 
-        assertThatThrownBy(() -> new SmtpPasswordResetNotifier(sender, " ", FROM))
+        assertThatThrownBy(() -> new SmtpPasswordResetNotifier(sender, " ", FROM, FRONTEND_URL))
                 .hasMessageContaining("SMTP_HOST");
-        assertThatThrownBy(() -> new SmtpPasswordResetNotifier(sender, "smtp.ejemplo.com", ""))
+        assertThatThrownBy(() -> new SmtpPasswordResetNotifier(sender, "smtp.ejemplo.com", "", FRONTEND_URL))
                 .hasMessageContaining("MAIL_FROM");
-        assertThatThrownBy(() -> new SmtpPasswordResetNotifier(sender, "smtp.ejemplo.com", "no es un email"))
+        assertThatThrownBy(() -> new SmtpPasswordResetNotifier(sender, "smtp.ejemplo.com", "no es un email", FRONTEND_URL))
                 .hasMessageContaining("MAIL_FROM");
     }
 
@@ -54,6 +73,6 @@ class SmtpPasswordResetNotifierTest {
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
         sender.setHost("localhost");
         sender.setPort(greenMail.getSmtp().getPort());
-        return new SmtpPasswordResetNotifier(sender, "localhost", FROM);
+        return new SmtpPasswordResetNotifier(sender, "localhost", FROM, FRONTEND_URL);
     }
 }

@@ -20,10 +20,11 @@ public class AuthController {
         this.currentUser = currentUser;
     }
 
+    // 204 exista o no el email: el enlace (o el aviso de cuenta existente) llega por correo.
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AuthSession register(@RequestBody RegisterRequest request, HttpServletRequest http) {
-        return auth.register(request.companyName(), request.email(), request.password(), http.getRemoteAddr());
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void register(@RequestBody RegisterRequest request, HttpServletRequest http) {
+        auth.register(request.companyName(), request.email(), http.getRemoteAddr());
     }
 
     @PostMapping("/login")
@@ -54,7 +55,7 @@ public class AuthController {
         auth.resetPassword(request.token(), request.password());
     }
 
-    public record RegisterRequest(String companyName, String email, String password) {
+    public record RegisterRequest(String companyName, String email) {
     }
 
     public record LoginRequest(String email, String password) {

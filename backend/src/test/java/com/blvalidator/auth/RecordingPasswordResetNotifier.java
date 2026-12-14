@@ -18,6 +18,7 @@ public class RecordingPasswordResetNotifier implements PasswordResetNotifier {
     }
 
     private final List<SentLink> sent = new ArrayList<>();
+    private final List<String> existingAccountNotices = new ArrayList<>();
     private boolean failNext;
 
     @Override
@@ -27,6 +28,15 @@ public class RecordingPasswordResetNotifier implements PasswordResetNotifier {
             failNext = false;
             throw new MailSendException("Servidor SMTP caído");
         }
+    }
+
+    @Override
+    public synchronized void sendExistingAccountNotice(String email) {
+        existingAccountNotices.add(email);
+    }
+
+    public synchronized boolean noticedExistingAccount(String email) {
+        return existingAccountNotices.contains(email);
     }
 
     public synchronized List<SentLink> sentTo(String email) {

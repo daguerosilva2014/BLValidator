@@ -16,10 +16,12 @@ import org.springframework.stereotype.Component;
 public class SmtpPasswordResetNotifier implements PasswordResetNotifier {
     private final JavaMailSender mailSender;
     private final String from;
+    private final String frontendUrl;
 
     public SmtpPasswordResetNotifier(JavaMailSender mailSender,
                                      @Value("${spring.mail.host:}") String host,
-                                     @Value("${blvalidator.mail.from:}") String from) {
+                                     @Value("${blvalidator.mail.from:}") String from,
+                                     @Value("${blvalidator.frontend-url}") String frontendUrl) {
         if (host.isBlank()) {
             throw new IllegalStateException("Falta configurar el servidor SMTP (SMTP_HOST)");
         }
@@ -30,6 +32,7 @@ public class SmtpPasswordResetNotifier implements PasswordResetNotifier {
         }
         this.mailSender = mailSender;
         this.from = from;
+        this.frontendUrl = frontendUrl;
     }
 
     @Override
@@ -38,25 +41,54 @@ public class SmtpPasswordResetNotifier implements PasswordResetNotifier {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(email);
-        if (purpose == PasswordTokenPurpose.INVITATION) {
-            message.setSubject("Te invitaron a BL Validator");
-            message.setText("""
-                    Te crearon una cuenta en BL Validator. Para activarla, elegí tu contraseña en este enlace:
+        switch (purpose) {
+            case INVITATION -> {
+                message.setSubject("Te invitaron a BL Validator");
+                message.setText("""
+                        Te crearon una cuenta en BL Validator. Para activarla, elegí tu contraseña en este enlace:
 
-                    %s
+                        %s
 
-                    El enlace sirve una sola vez y vence en %s. Si no esperabas esta invitación, ignorá este correo.
-                    """.formatted(link, validity));
-        } else {
-            message.setSubject("Recuperá tu contraseña de BL Validator");
-            message.setText("""
-                    Pediste cambiar tu contraseña de BL Validator. Elegí una nueva en este enlace:
+                        El enlace sirve una sola vez y vence en %s. Si no esperabas esta invitación, ignorá este correo.
+                        """.formatted(link, validity));
+            }
+            case REGISTRATION -> {
+                message.setSubject("Confirmá el alta de tu empresa en BL Validator");
+                message.setText("""
+                        Registraste una empresa en BL Validator. Para confirmar tu email y activar tu cuenta, elegí tu contraseña en este enlace:
 
-                    %s
+                        %s
 
-                    El enlace sirve una sola vez y vence en %s. Si no lo pediste, ignorá este correo: tu contraseña sigue igual.
-                    """.formatted(link, validity));
+                        El enlace sirve una sola vez y vence en %s. Si no fuiste vos, ignorá este correo: sin la contraseña nadie puede usar la cuenta.
+                        """.formatted(link, validity));
+            }
+            case RESET -> {
+                message.setSubject("Recuperá tu contraseña de BL Validator");
+                message.setText("""
+                        Pediste cambiar tu contraseña de BL Validator. Elegí una nueva en este enlace:
+
+                        %s
+
+                        El enlace sirve una sola vez y vence en %s. Si no lo pediste, ignorá este correo: tu contraseña sigue igual.
+                        """.formatted(link, validity));
+            }
         }
+        mailSender.send(message);
+    }
+
+    @Override
+    public void sendExistingAccountNotice(String email) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(email);
+        message.setSubject("Ya tenés una cuenta en BL Validator");
+        message.setText("""
+                Alguien intentó registrar una empresa nueva en BL Validator con este email, que ya tiene una cuenta.
+
+                Si fuiste vos, ingresá en %s. Si no recordás tu contraseña, usá "¿Olvidaste tu contraseña?" en esa misma página.
+
+                Si no fuiste vos, ignorá este correo: no se creó nada y tu cuenta sigue igual.
+                """.formatted(frontendUrl));
         mailSender.send(message);
     }
 

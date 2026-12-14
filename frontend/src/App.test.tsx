@@ -37,6 +37,8 @@ type FakeBackend = {
   senderNotices: Record<string, SenderNotice[]>
   noticeError?: string
   auditEvents: AuditEvent[]
+  // Último cuerpo recibido en POST /auth/register.
+  lastRegistration?: Record<string, unknown>
   // Parámetros del último GET /processed-bls, para verificar qué filtros se enviaron.
   lastHistoryQuery?: URLSearchParams
   down: boolean
@@ -100,10 +102,10 @@ async function fakeFetch(input: string, init: RequestInit = {}) {
     backend.sessions[`token-${account.userId}`] = account
     return json(200, { token: `token-${account.userId}`, account })
   }
+  // Como la API real: 204 sin sesión; el enlace para elegir la contraseña llega por correo.
   if (method === 'POST' && path === '/auth/register') {
-    const account = { ...admin, userId: 'u-new', email: body.email, clientName: body.companyName }
-    backend.sessions['token-new'] = account
-    return json(201, { token: 'token-new', account })
+    backend.lastRegistration = body
+    return json(204)
   }
   if (method === 'POST' && path === '/auth/logout-all') {
     // El servidor invalida todas las sesiones de la cuenta.
@@ -1210,12 +1212,20 @@ describe('sesión y permisos', () => {
     fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'nuevo@ejemplo.com' },
     })
-    fireEvent.change(screen.getByLabelText('Contraseña'), {
-      target: { value: 'contraseña-segura' },
-    })
+    // La contraseña se elige con el enlace del correo, no en este formulario.
+    expect(screen.queryByLabelText('Contraseña')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Crear empresa' }))
 
-    expect(await screen.findByText('Mi Importadora')).toBeTruthy()
+    expect(
+      await screen.findByText(/Te enviamos un correo a nuevo@ejemplo.com para confirmar el alta/),
+    ).toBeTruthy()
+    expect(backend.lastRegistration).toEqual({
+      companyName: 'Mi Importadora',
+      email: 'nuevo@ejemplo.com',
+    })
+    // Vuelve al login: todavía no hay sesión.
+    expect(screen.getByRole('button', { name: 'Ingresar' })).toBeTruthy()
+    expect(sessionStorage.getItem('blvalidator.token')).toBeNull()
   })
 
   it('vuelve al login si el servidor invalida la sesión', async () => {

@@ -32,4 +32,16 @@ class PasswordLinkSender {
                     exception.getClass().getSimpleName());
         }
     }
+
+    // Igual que el enlace: después del commit y en otro hilo, así el registro tarda lo mismo exista o no la cuenta.
+    @Async
+    @TransactionalEventListener
+    void send(RegistrationWithExistingEmail event) {
+        try {
+            notifier.sendExistingAccountNotice(event.email());
+        } catch (RuntimeException exception) {
+            log.warn("No se pudo enviar el aviso de cuenta existente a {}: {}", event.email(),
+                    exception.getClass().getSimpleName());
+        }
+    }
 }

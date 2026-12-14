@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.blvalidator.auth.Role;
+import com.blvalidator.auth.RecordingPasswordResetNotifier;
 import com.blvalidator.auth.TestAccounts;
 import com.blvalidator.common.AuditAction;
 import com.blvalidator.common.AuditTrail;
@@ -49,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureMockMvc
 class AuditApiTest {
     @Autowired private MockMvc mvc;
+    @Autowired private RecordingPasswordResetNotifier notifier;
     @Autowired private TestAccounts accounts;
     @Autowired private TemplateService templates;
     @Autowired private MailboxService mailboxes;
@@ -165,16 +167,24 @@ class AuditApiTest {
     @Test
     void registeringACompanyAndChoosingAPasswordAreRecordedWithoutASession() throws Exception {
         String email = TestAccounts.randomEmail();
-        String body = mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"companyName\":\"Nueva SA\",\"email\":\"" + email
-                                + "\",\"password\":\"contraseña-larga-1\"}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"companyName\":\"Nueva SA\",\"email\":\"" + email + "\"}"))
+                .andExpect(status().isNoContent());
+        String token = notifier.sentTo(email).getLast().token();
+        mvc.perform(post("/api/v1/auth/password-reset").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"" + token + "\",\"password\":\"contraseña-larga-1\"}"))
+                .andExpect(status().isNoContent());
+        String body = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"contraseña-larga-1\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String bearer = "Bearer " + JsonPath.read(body, "$.token");
 
         mvc.perform(get("/api/v1/audit-events").header(AUTHORIZATION, bearer))
-                .andExpect(jsonPath("$.items[0].action").value("COMPANY_REGISTERED"))
+                .andExpect(jsonPath("$.items[0].action").value("PASSWORD_CHANGED"))
                 .andExpect(jsonPath("$.items[0].actorEmail").value(email))
-                .andExpect(jsonPath("$.items[0].summary")
+                .andExpect(jsonPath("$.items[1].action").value("COMPANY_REGISTERED"))
+                .andExpect(jsonPath("$.items[1].actorEmail").value(email))
+                .andExpect(jsonPath("$.items[1].summary")
                         .value("Empresa \"Nueva SA\" registrada con el ADMIN " + email));
     }
 
