@@ -64,9 +64,8 @@ public class AuthService {
         clients.save(client);
         User admin = users.save(new User(UUID.randomUUID(), client, normalizedEmail, Role.ADMIN, null,
                 clock.instant()));
-        // Sin sesión todavía: el actor es el ADMIN recién creado.
-        audit.recordAs(admin.getId(), client.getId(), AuditAction.COMPANY_REGISTERED, client.getId(),
-                "Empresa \"" + client.getName() + "\" registrada con el ADMIN " + admin.getEmail());
+        // La auditoría del alta se escribe al activarla (resetPassword): una alta abandonada no deja registros
+        // de solo agregado y la puede borrar AbandonedRegistrationCleanupJob.
         passwordTokens.issueAndSend(admin, PasswordTokenPurpose.REGISTRATION);
     }
 
@@ -111,13 +110,20 @@ public class AuthService {
                 .ifPresent(user -> passwordTokens.issueAndSend(user, PasswordTokenPurpose.RESET));
     }
 
-    /** Sirve para recuperar la contraseña y para aceptar una invitación. */
+    /** Sirve para recuperar la contraseña, para aceptar una invitación y para activar una empresa nueva. */
     @Transactional
     public void resetPassword(String token, String newPassword) {
         PasswordPolicy.validate(newPassword);
         User user = passwordTokens.consume(token);
+        Client client = user.getClient();
+        // Si nadie de la empresa tenía contraseña, esta es la activación del alta: recién ahora se audita.
+        boolean activatesCompany = !users.existsByClientIdAndPasswordHashIsNotNull(client.getId());
         user.changePassword(passwordEncoder.encode(newPassword));
         // Sin sesión: el actor es quien usó el enlace. Nunca se registra la contraseña ni el token.
+        if (activatesCompany) {
+            audit.recordAs(user.getId(), client.getId(), AuditAction.COMPANY_REGISTERED, client.getId(),
+                    "Empresa \"" + client.getName() + "\" registrada y activada por el ADMIN " + user.getEmail());
+        }
         audit.recordAs(user.getId(), user.getClient().getId(), AuditAction.PASSWORD_CHANGED, user.getId(),
                 user.getEmail() + " eligió una contraseña nueva con un enlace");
     }

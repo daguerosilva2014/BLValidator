@@ -165,11 +165,14 @@ class AuditApiTest {
     }
 
     @Test
-    void registeringACompanyAndChoosingAPasswordAreRecordedWithoutASession() throws Exception {
+    void theRegistrationIsRecordedWhenTheCompanyIsActivatedAndOnlyThen() throws Exception {
         String email = TestAccounts.randomEmail();
         mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"companyName\":\"Nueva SA\",\"email\":\"" + email + "\"}"))
                 .andExpect(status().isNoContent());
+        // Mientras no se active, el alta no deja auditoría: así, si se abandona, se puede borrar.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_events a JOIN users u ON u.client_id = a.client_id "
+                + "WHERE u.email = ?", Integer.class, email)).isZero();
         String token = notifier.sentTo(email).getLast().token();
         mvc.perform(post("/api/v1/auth/password-reset").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"" + token + "\",\"password\":\"contraseña-larga-1\"}"))
@@ -185,7 +188,24 @@ class AuditApiTest {
                 .andExpect(jsonPath("$.items[1].action").value("COMPANY_REGISTERED"))
                 .andExpect(jsonPath("$.items[1].actorEmail").value(email))
                 .andExpect(jsonPath("$.items[1].summary")
-                        .value("Empresa \"Nueva SA\" registrada con el ADMIN " + email));
+                        .value("Empresa \"Nueva SA\" registrada y activada por el ADMIN " + email));
+
+        // Un cambio de contraseña posterior no vuelve a registrar el alta.
+        mvc.perform(post("/api/v1/auth/password-recovery").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\"}"))
+                .andExpect(status().isNoContent());
+        String recovery = notifier.sentTo(email).getLast().token();
+        mvc.perform(post("/api/v1/auth/password-reset").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"" + recovery + "\",\"password\":\"contraseña-larga-2\"}"))
+                .andExpect(status().isNoContent());
+        // Cambiar la contraseña cierra las sesiones: se vuelve a ingresar.
+        String again = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"contraseña-larga-2\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        mvc.perform(get("/api/v1/audit-events").header(AUTHORIZATION, "Bearer " + JsonPath.read(again, "$.token")))
+                .andExpect(jsonPath("$.totalItems").value(3))
+                .andExpect(jsonPath("$.items[0].action").value("PASSWORD_CHANGED"))
+                .andExpect(jsonPath("$.items[2].action").value("COMPANY_REGISTERED"));
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, TestAccounts.Account account, String json)

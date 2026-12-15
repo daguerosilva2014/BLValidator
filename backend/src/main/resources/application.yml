@@ -70,6 +70,9 @@ blvalidator:
   documents:
     # Cuánto se guarda cada PDF antes de que la tarea diaria lo borre.
     retention: 7d
+  registration:
+    # Una empresa cuyo ADMIN no eligió la contraseña en este plazo (y sin enlace vigente) se borra cada noche.
+    abandoned-after: 7d
   mailbox:
     encryption:
       # Cifran las contraseñas de las casillas IMAP. Si se pierden o cambian, hay que volver a cargarlas.

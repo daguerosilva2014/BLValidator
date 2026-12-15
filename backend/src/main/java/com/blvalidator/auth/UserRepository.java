@@ -15,6 +15,8 @@ public interface UserRepository extends Repository<User, UUID> {
 
     boolean existsByEmail(String email);
 
+    boolean existsByClientIdAndPasswordHashIsNotNull(UUID clientId);
+
     Optional<User> findByIdAndClientId(UUID id, UUID clientId);
 
     List<User> findAllByClientId(UUID clientId);

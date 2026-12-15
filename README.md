@@ -116,7 +116,7 @@ Base `/api/v1`. Salvo las rutas públicas de `/auth`, todas requieren `Authoriza
 
 | Método y ruta | Uso |
 |---|---|
-| `POST /auth/register` | Pública: `{ companyName, email }`. Responde siempre 204. Si el email es nuevo, crea la empresa con su ADMIN y le envía un enlace (24 h) para elegir la contraseña; si ya tiene cuenta, le envía un aviso. En `dev` y `demo` el enlace aparece en el log |
+| `POST /auth/register` | Pública: `{ companyName, email }`. Responde siempre 204. Si el email es nuevo, crea la empresa con su ADMIN y le envía un enlace (24 h) para elegir la contraseña; si ya tiene cuenta, le envía un aviso. En `dev` y `demo` el enlace aparece en el log. Una tarea diaria borra las empresas que nadie activó en 7 días (`blvalidator.registration.abandoned-after`) |
 | `POST /auth/login` | Pública: iniciar sesión; devuelve `{ token, account }` |
 | `POST /auth/password-recovery`, `POST /auth/password-reset` | Públicas: pedir enlace (siempre 204) / elegir contraseña con el enlace (también acepta invitaciones) |
 | `GET /auth/me`, `POST /auth/logout-all` | Cuenta actual / invalidar todas las sesiones propias |
