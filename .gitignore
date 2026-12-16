@@ -39,8 +39,14 @@ GEMINI.md
 .windsurfrules
 .github/copilot-instructions.md
 
-# Documentación y especificaciones locales
-/docs/
+# Documentación: solo se publica la lista de abajo; el resto son notas de trabajo locales
+/docs/*
+!/docs/adr/
+!/docs/img/
+!/docs/api.md
+!/docs/arquitectura.md
+!/docs/desarrollo.md
+!/docs/despliegue.md
 /specs/
 
 # Contexto de diseño local de herramientas de IA

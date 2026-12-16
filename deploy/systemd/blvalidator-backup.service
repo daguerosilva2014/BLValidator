@@ -1,5 +1,5 @@
 # Ejecuta deploy/backup.sh una vez. Lo dispara blvalidator-backup.timer.
-# Instalación y comprobación: ver "En un servidor (VPS)" en el README.
+# Instalación y comprobación: ver docs/despliegue.md.
 [Unit]
 Description=Backup de la base de BLValidator
 Requires=docker.service

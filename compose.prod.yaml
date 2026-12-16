@@ -1,4 +1,4 @@
-# Despliegue completo: base, backend y Caddy (frontend + HTTPS). Ver "Ejecutar como en producción" en el README.
+# Despliegue completo: base, backend y Caddy (frontend + HTTPS). Ver docs/despliegue.md.
 #   docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
 services:
   db:
