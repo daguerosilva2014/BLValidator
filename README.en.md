@@ -23,6 +23,32 @@ Importers often do this check by hand, and a mistyped tax ID or tariff code can 
 - **Multi-tenancy:** data isolated by company, `ADMIN` and `USER` roles, email invitations and password recovery.
 - **Immutable audit log:** enforced by the database.
 
+## Screenshots
+
+**Unreadable BL: it can be reprocessed or approved manually**
+
+![Unreadable BL: it can be reprocessed or approved manually](docs/img/bl-error.png)
+
+**Preview of the notice to the sender, listing the fields to fix**
+
+![Preview of the notice to the sender, listing the fields to fix](docs/img/aviso-remitente.png)
+
+**Template with expected values and linked carriers**
+
+![Template with expected values and linked carriers](docs/img/plantillas.png)
+
+**Mailbox polled automatically, with SMTP for notices**
+
+![Mailbox polled automatically, with SMTP for notices](docs/img/casillas.png)
+
+**Company users and pending invitations**
+
+![Company users and pending invitations](docs/img/usuarios.png)
+
+**Audit log: who changed what, and when**
+
+![Audit log: who changed what, and when](docs/img/auditoria.png)
+
 ## Architecture
 
 A modular Spring Boot monolith with a separate React frontend. An ArchUnit test prevents dependency cycles between modules. The AI model **only reads** values from the document; the backend decides the result with deterministic, tested rules.

@@ -23,12 +23,31 @@ Las empresas importadoras suelen hacer esta revisión a mano. Un CUIT o una posi
 - **Multiempresa:** datos aislados por empresa, roles `ADMIN` y `USER`, invitaciones y recuperación de contraseña por correo.
 - **Auditoría inmutable:** registra quién cambió qué y cuándo. La base rechaza modificar o borrar eventos.
 
-<details>
-<summary>Ver la pantalla de plantillas</summary>
+## Capturas
+
+**BL ilegible: se puede reprocesar o aprobar a mano**
+
+![BL ilegible: se puede reprocesar o aprobar a mano](docs/img/bl-error.png)
+
+**Vista previa del aviso al remitente con los campos a corregir**
+
+![Vista previa del aviso al remitente con los campos a corregir](docs/img/aviso-remitente.png)
+
+**Plantilla con los valores esperados y las navieras asociadas**
 
 ![Plantilla con los valores esperados y las navieras asociadas](docs/img/plantillas.png)
 
-</details>
+**Casilla de correo que se revisa sola, con SMTP para los avisos**
+
+![Casilla de correo que se revisa sola, con SMTP para los avisos](docs/img/casillas.png)
+
+**Usuarios de la empresa e invitaciones pendientes**
+
+![Usuarios de la empresa e invitaciones pendientes](docs/img/usuarios.png)
+
+**Auditoría: quién cambió qué y cuándo**
+
+![Auditoría: quién cambió qué y cuándo](docs/img/auditoria.png)
 
 ## Arquitectura
 
